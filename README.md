@@ -43,7 +43,7 @@ After changing anything in `src/`, run `node web/build.mjs` to make `soundscope.
 
 ## C port
 
-`c/vis` has the same 24 effects in C, with nothing else needed, so they also run on small devices. By default it draws into a round 240 × 240 window, for a small round screen. With `VIS_FULL_SIZE` it draws the PS1's whole 640 × 512 picture, as the TV app does, and NTSC, alternate lines and twice the resolution work too. [c/vis/include/vis.h](c/vis/include/vis.h) explains the calls: give it 512 stereo samples, step it 50 times a second and draw. It uses the BIOS's tables (`vis_tables.h`). To use it, compile `vis.c`, `vis_draw.c` and `vis_tap.c` with `-fwrapv` and `-Ic/vis/include`, plus `-DVIS_FULL_SIZE` for the whole picture. `-fwrapv` matters: the effects count on 32-bit numbers wrapping round, as they do on the PS1.
+`c/vis` has the same 24 effects in C, with nothing else needed. It draws the PS1's own picture, 640 × 512 for PAL or 640 × 480 for NTSC, and alternate lines and twice the resolution work too. The TV app draws with it. [c/vis/include/vis.h](c/vis/include/vis.h) explains the calls: give it 512 stereo samples, step it 50 times a second and draw over the last picture. It uses the BIOS's tables (`vis_tables.h`). To use it, compile `vis.c` and `vis_draw.c` with `-fwrapv` and `-Ic/vis/include`. `-fwrapv` matters: the effects count on 32-bit numbers wrapping round, as they do on the PS1.
 
 `c/test/run.sh` compares it with the browser version pixel by pixel, with the test CD's sounds. It should say `84000 of 84000 frames identical`. It takes about 4 minutes and needs Node 22 or newer and `cc`.
 

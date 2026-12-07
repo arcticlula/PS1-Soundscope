@@ -127,7 +127,6 @@ get_filename_component(VIS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../c/vis 
 set(VIS_SOURCES
     ${VIS_DIR}/vis.c
     ${VIS_DIR}/vis_draw.c
-    ${VIS_DIR}/vis_tap.c
 )
 # the effects count on 32-bit numbers wrapping round, as they do on the PS1. -O2 in debug builds
 # too: unoptimised, a 640 x 512 frame takes longer to draw than the 20 ms it has.
@@ -140,6 +139,7 @@ add_library(airplay_native SHARED
     ${BRIDGE_SOURCES}
     ${VIS_SOURCES}
     ${CMAKE_CURRENT_SOURCE_DIR}/scope.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/vis_tap.c
 )
 add_dependencies(airplay_native ffmpeg_ep)
 
@@ -156,7 +156,6 @@ target_compile_definitions(airplay_native PRIVATE
     __STDC_CONSTANT_MACROS
     PLIST_210
     TARGET_RT_LITTLE_ENDIAN=1
-    VIS_FULL_SIZE  # the PS1's whole 640 x 512 picture, not the small round window
 )
 
 target_link_options(airplay_native PRIVATE "-Wl,--build-id=none")

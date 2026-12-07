@@ -56,7 +56,7 @@ void tapInit() {
 
 vis_t *visLocked() {  // caller holds g_lock
     if (!g_vis) {
-        g_vis = vis_create(vis_alloc_words(VIS_GLOW_WORDS));
+        g_vis = vis_create();
         // like the console: a random effect the first time
         if (g_vis) {
             vis_set_effect(g_vis, (int)(time(nullptr) % VIS_EFFECTS));
@@ -120,7 +120,7 @@ public:
 private:
     void drawBand(int k) {
         const int y0 = height_ * k / BANDS, y1 = height_ * (k + 1) / BANDS;
-        vis_draw_part(v_, picture_ + (size_t)y0 * width_, width_, 0, y0, width_, y1);
+        vis_draw(v_, picture_ + (size_t)y0 * width_, width_, 0, y0, width_, y1);
     }
 
     void work(int k) {
@@ -193,7 +193,7 @@ void run(ANativeWindow *window) {
             vis_t *v = visLocked();
             if (!v) return;
             uint32_t number, first;
-            const volatile uint32_t *samples = vis_tap_read(&number, &first);
+            const uint32_t *samples = vis_tap_read(&number, &first);
             if (samples && number != piece) {
                 piece = number;
                 pieceAt = now;
@@ -314,7 +314,7 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_io_github_jqssun_airplay_scope_SoundScope_nativeToggleTrails(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lk(g_lock);
     vis_t *v = visLocked();
-    if (!v || !vis_can_trail(v)) return JNI_FALSE;
+    if (!v) return JNI_FALSE;
     vis_set_trails(v, !vis_trails(v));
     return vis_trails(v) ? JNI_TRUE : JNI_FALSE;
 }

@@ -43,11 +43,6 @@ static inline uint32_t subtract(uint32_t a, uint32_t b)
     return ((rb & (PIX_R | PIX_B)) | (g & PIX_G)) & (keep - (keep >> 5));
 }
 
-static inline uint32_t brightest(uint32_t a, uint32_t b)
-{
-    return b + subtract(a, b);
-}
-
 static inline uint32_t mix_pixel(uint32_t back, uint32_t c, mix_t mix)
 {
     switch (mix) {
@@ -88,7 +83,7 @@ static inline shade_t shade_step(rgb_t c0, rgb_t c1, int n)
     return (shade_t){ (RED(c1) - RED(c0)) * 4096 / n, (GREEN(c1) - GREEN(c0)) * 4096 / n, (BLUE(c1) - BLUE(c0)) * 4096 / n };
 }
 
-static void VIS_HOT shade_run(uint16_t *p, int x, int y, int n, shade_t c, const shade_t *step, mix_t mix)
+static void shade_run(uint16_t *p, int x, int y, int n, shade_t c, const shade_t *step, mix_t mix)
 {
     int32_t dither[4];
     for (int i = 0; i < 4; i++) {
@@ -104,7 +99,7 @@ static void VIS_HOT shade_run(uint16_t *p, int x, int y, int n, shade_t c, const
     }
 }
 
-static void VIS_HOT flat_run(uint16_t *p, int n, uint32_t c, mix_t mix)
+static void flat_run(uint16_t *p, int n, uint32_t c, mix_t mix)
 {
     for (uint16_t *end = p + n; p < end; p++) {
         *p = (uint16_t)mix_pixel(*p, c, mix);
@@ -117,14 +112,14 @@ static inline uint16_t *at(const band_t *b, int x, int y)
     return b->buf + (y - b->y0) * b->stride + (x - b->x0);
 }
 
-/* Part of a row, from left up to right, cut to the band and the round window */
+/* Part of a row, from left up to right, cut to the band */
 static void shaded_row(const band_t *b, int y, int left, int right, shade_t c, const shade_t *step, mix_t mix)
 {
     if (!in_field(b, y)) {
         return;
     }
-    int x0 = MAX(left, MAX(b->x0, window_left(b, y)));
-    int x1 = MIN(right, MIN(b->x1, window_right(b, y)));
+    int x0 = MAX(left, b->x0);
+    int x1 = MIN(right, b->x1);
     if (x0 < x1) {
         int skip = x0 - left;
         c.r += step->r * skip;
@@ -249,9 +244,8 @@ void draw_box(const band_t *b, int xa, int ya, int xb, int yb, rgb_t c, mix_t mi
     int left = MAX(px(b, xa), b->x0), right = MIN(px(b, xb), b->x1);
     uint32_t v = (uint32_t)(RED(c) >> 3) << 11 | (uint32_t)(GREEN(c) >> 3) << 6 | (uint32_t)(BLUE(c) >> 3);
     for (int y = top; y < bottom && left < right; y++) {
-        int x0 = MAX(left, window_left(b, y)), x1 = MIN(right, window_right(b, y));
-        if (x0 < x1 && in_field(b, y)) {
-            flat_run(at(b, x0, y), x1 - x0, v, mix);
+        if (in_field(b, y)) {
+            flat_run(at(b, left, y), right - left, v, mix);
         }
     }
 }
@@ -354,17 +348,12 @@ void draw_quad(const band_t *b, corner_t p, corner_t q, corner_t r, corner_t s, 
     draw_triangle(b, q, r, s, mix);
 }
 
-/* ---- Between frames ----
- * The glow may be in instruction RAM, which only takes whole, aligned words. `volatile` keeps the
- * compiler from reading just half of one. Row j starts at word rows[j], and has only the cells
- * the round window shows: rows[j + 1] - rows[j] pairs, in the middle of the row. */
+/* ---- Between frames ---- */
 
-#ifdef VIS_FULL_SIZE
-
-void glow_show(const band_t *b, const uint32_t *glow, const uint16_t *rows, int fade)
+void fade_band(const band_t *b, int fade)
 {
     size_t row_bytes = (size_t)(b->x1 - b->x0) * sizeof(uint16_t);
-    for (int y = b->y0; y < b->y1; y++) {   /* the whole picture is kept */
+    for (int y = b->y0; y < b->y1; y++) {
         if (!in_field(b, y)) {
             continue;
         }
@@ -377,67 +366,3 @@ void glow_show(const band_t *b, const uint32_t *glow, const uint16_t *rows, int 
         }
     }
 }
-
-void glow_keep(const band_t *b, uint32_t *glow, const uint16_t *rows)
-{
-}
-
-#else
-
-#define CELLS (VIS_W / VIS_GLOW_SCALE)
-
-void glow_show(const band_t *b, const uint32_t *glow, const uint16_t *rows, int fade)
-{
-    const volatile uint32_t *words = glow;
-    size_t row_bytes = (size_t)(b->x1 - b->x0) * sizeof(uint16_t);
-    uint32_t darker = (uint32_t)fade * PIX_STEP;
-    for (int y = b->y0; y < b->y1; y++) {
-        uint16_t *p = at(b, b->x0, y);
-        if (!words) {
-            memset(p, 0, row_bytes);
-            continue;
-        }
-        if (y > b->y0 && y % VIS_GLOW_SCALE) {
-            memcpy(p, p - b->stride, row_bytes);   /* a row of the glow is several of the picture */
-            continue;
-        }
-        int j = y / VIS_GLOW_SCALE, pairs = rows[j + 1] - rows[j], first = CELLS / 2 - pairs;
-        for (int x = b->x0; x < b->x1;) {
-            int cell = x / VIS_GLOW_SCALE, i = cell - first;
-            uint32_t v = 0;
-            if (i >= 0 && i < 2 * pairs) {
-                uint32_t word = words[rows[j] + i / 2];
-                v = subtract(i & 1 ? word >> 16 : word & 0xFFFF, darker);
-            }
-            for (int end = MIN((cell + 1) * VIS_GLOW_SCALE, b->x1); x < end; x++) {
-                *p++ = (uint16_t)v;
-            }
-        }
-    }
-}
-
-/* The brightest of each cell's pixels, so thin lines keep their trails */
-static uint32_t cell_of(const band_t *b, int cell, int y)
-{
-    uint32_t v = 0;
-    for (int row = y; row < y + VIS_GLOW_SCALE; row++) {
-        const uint16_t *p = at(b, cell * VIS_GLOW_SCALE, row);
-        for (int i = 0; i < VIS_GLOW_SCALE; i++) {
-            v = p[i] ? brightest(p[i], v) : v;
-        }
-    }
-    return v;
-}
-
-void glow_keep(const band_t *b, uint32_t *glow, const uint16_t *rows)
-{
-    volatile uint32_t *words = glow;
-    for (int y = b->y0; y < b->y1; y += VIS_GLOW_SCALE) {
-        int j = y / VIS_GLOW_SCALE, pairs = rows[j + 1] - rows[j], cell = CELLS / 2 - pairs;
-        for (int i = 0; i < pairs; i++, cell += 2) {
-            words[rows[j] + i] = cell_of(b, cell, y) | cell_of(b, cell + 1, y) << 16;
-        }
-    }
-}
-
-#endif

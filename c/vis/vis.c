@@ -55,19 +55,14 @@ struct vis {
     bool new_sound;          /* since the last step */
     int effect, gain, hue;   /* hue: 0..0xFFFF is a whole turn */
 
-    /* The fade and the glow */
-    uint32_t *glow;
-    uint16_t glow_rows[VIS_H / VIS_GLOW_SCALE + 2];
-    uint8_t edge[VIS_H];     /* the round window's left edge, by row */
+    /* The fade */
     bool trails;
     bool alternate;          /* each frame only updates every other line */
     int field;               /* the lines this frame updates: 0 even, 1 odd */
     int scale;               /* picture pixels to one of the effects', across and down */
     int lines, cy;           /* the effects' picture is 640 x lines: 512 for PAL, 480 for NTSC */
-    bool glow_ready;         /* it holds the last picture */
     int fade;
     int darken;              /* brightness steps to take off the last picture */
-    int kept_rows;           /* rows of this frame copied to the glow so far */
 
     /* What the effects show and remember. Only one effect uses `work` at a time. */
     rgb_t col[7];
@@ -220,7 +215,7 @@ static uint32_t disc_level(uint32_t sample)
     return (uint32_t)((s * 31880) >> 15) & 0xFFFF;
 }
 
-void vis_set_sound(vis_t *v, const volatile uint32_t *samples, uint32_t first)
+void vis_set_sound(vis_t *v, const uint32_t *samples, uint32_t first)
 {
     for (uint32_t i = 0; i < N; i++) {
         uint32_t s = samples ? samples[i] : 0;
@@ -1069,8 +1064,6 @@ void vis_step(vis_t *v)
         v->fade = v->fade > 0x7FFF ? FADE_NORMAL : v->fade + 100;
     }
     v->darken = clamp(v->darken + (v->fade >> 11), 0, DARKEST);
-    v->glow_ready = v->glow_ready && v->fade != FADE_NORMAL;
-    v->kept_rows = 0;
     if (v->alternate) {
         v->field ^= 1;
     }
@@ -1157,50 +1150,17 @@ static void show_effect(const vis_t *v, const band_t *b)
 }
 
 /* The last picture faded, or black, then the effect */
-static void draw_part(const vis_t *v, uint16_t *buf, int stride, int x0, int y0, int x1, int y1)
+void vis_draw(const vis_t *v, uint16_t *buf, int stride, int x0, int y0, int x1, int y1)
 {
-    band_t b = { buf, stride, x0, y0, x1, y1, v->edge, v->alternate ? v->field : -1, v->scale };
-    glow_show(&b, v->glow_ready ? v->glow : NULL, v->glow_rows, v->darken);
+    band_t b = { buf, stride, x0, y0, x1, y1, v->alternate ? v->field : -1, v->scale };
+    fade_band(&b, v->darken);
     show_effect(v, &b);
-}
-
-void vis_draw(vis_t *v, uint16_t *buf, int stride, int x0, int y0, int x1, int y1)
-{
-    band_t b = { buf, stride, x0, y0, x1, y1, v->edge, v->alternate ? v->field : -1, v->scale };
-    int width = vis_width(v), height = vis_height(v);
-    draw_part(v, buf, stride, x0, y0, x1, y1);
-
-    /* Kept for the next frame, once, from the top down */
-    /* At full size the last band ends at row 512, which isn't a multiple of 3 */
-    bool whole = x0 == 0 && x1 == width && y0 % VIS_GLOW_SCALE == 0 &&
-                 (y1 % VIS_GLOW_SCALE == 0 || y1 == height);
-    if (y0 == v->kept_rows && whole) {
-        if (v->glow && v->fade != FADE_NORMAL) {
-            glow_keep(&b, v->glow, v->glow_rows);
-        }
-        v->kept_rows = y1;
-        if (y1 == height) {
-            v->darken = 0;
-            v->glow_ready = v->glow && v->fade != FADE_NORMAL;
-        }
-    }
-}
-
-#ifdef VIS_FULL_SIZE
-
-void vis_draw_part(const vis_t *v, uint16_t *buf, int stride, int x0, int y0, int x1, int y1)
-{
-    draw_part(v, buf, stride, x0, y0, x1, y1);
 }
 
 void vis_drawn(vis_t *v)
 {
-    v->kept_rows = vis_height(v);
     v->darken = 0;
-    v->glow_ready = v->glow && v->fade != FADE_NORMAL;
 }
-
-#endif
 
 /* ---- Settings ---- */
 
@@ -1209,7 +1169,7 @@ void vis_destroy(vis_t *v)
     free(v);
 }
 
-vis_t *vis_create(uint32_t *glow)
+vis_t *vis_create(void)
 {
     vis_t *v = calloc(1, sizeof(*v));
     if (!v) {
@@ -1218,33 +1178,11 @@ vis_t *vis_create(uint32_t *glow)
     v->gain = 256;
     v->fade = FADE_NORMAL;
     v->seed = 7502;
-    v->glow = glow;
     v->pen_done = true;
     v->ring_now = 1;   /* the first sound moves the rings to 0, where the PS1's start */
     v->scale = 1;
     v->lines = 512;
     v->cy = 256;
-#ifndef VIS_FULL_SIZE
-    /* The round window: row y's middle is at y + 0.5, so in halves of a pixel */
-    for (int y = 0; y < VIS_H; y++) {
-        int dy = abs(2 * y + 1 - VIS_H) - 1, x = 0;
-        while ((VIS_H - 2 * x) * (VIS_H - 2 * x) + dy * dy > VIS_H * VIS_H) {
-            x++;
-        }
-        v->edge[y] = (uint8_t)(x > 0 ? x - 1 : 0);
-    }
-    int words = 0;
-    for (int j = 0; j < VIS_H / VIS_GLOW_SCALE; j++) {
-        int y = j * VIS_GLOW_SCALE, half = VIS_W / VIS_GLOW_SCALE / 2;
-        int edge = v->edge[y] < v->edge[y + VIS_GLOW_SCALE - 1] ? v->edge[y] : v->edge[y + VIS_GLOW_SCALE - 1];
-        v->glow_rows[j] = (uint16_t)words;
-        words += half - edge / VIS_GLOW_SCALE;   /* pairs of cells */
-    }
-    v->glow_rows[VIS_H / VIS_GLOW_SCALE] = (uint16_t)words;
-    if (words > VIS_GLOW_WORDS) {
-        v->glow = NULL;   /* VIS_GLOW_WORDS is wrong for this size of picture */
-    }
-#endif
     return v;
 }
 
@@ -1275,11 +1213,6 @@ void vis_set_gain(vis_t *v, int gain)
     v->gain = clamp(gain, 16, 768);
 }
 
-bool vis_can_trail(const vis_t *v)
-{
-    return v->glow != NULL;
-}
-
 bool vis_trails(const vis_t *v)
 {
     return v->trails;
@@ -1287,7 +1220,7 @@ bool vis_trails(const vis_t *v)
 
 void vis_set_trails(vis_t *v, bool on)
 {
-    v->trails = on && v->glow;
+    v->trails = on;
 }
 
 bool vis_alternate_lines(const vis_t *v)
@@ -1297,12 +1230,7 @@ bool vis_alternate_lines(const vis_t *v)
 
 void vis_set_alternate_lines(vis_t *v, bool on)
 {
-#ifdef VIS_FULL_SIZE
     v->alternate = on;
-#else
-    (void)v;   /* the round window starts each frame from black, so there's no last picture to show between lines */
-    (void)on;
-#endif
 }
 
 int vis_scale(const vis_t *v)
@@ -1312,12 +1240,7 @@ int vis_scale(const vis_t *v)
 
 void vis_set_scale(vis_t *v, int scale)
 {
-#ifdef VIS_FULL_SIZE
     v->scale = clamp(scale, 1, VIS_SCALE_MAX);
-#else
-    (void)v;   /* the round window has its own size */
-    (void)scale;
-#endif
 }
 
 int vis_width(const vis_t *v)
@@ -1327,11 +1250,7 @@ int vis_width(const vis_t *v)
 
 int vis_height(const vis_t *v)
 {
-#ifdef VIS_FULL_SIZE
     return v->lines * v->scale;
-#else
-    return VIS_H;
-#endif
 }
 
 bool vis_ntsc(const vis_t *v)
@@ -1341,12 +1260,7 @@ bool vis_ntsc(const vis_t *v)
 
 void vis_set_ntsc(vis_t *v, bool on)
 {
-#ifdef VIS_FULL_SIZE
     v->lines = on ? 480 : 512;
     v->cy = v->lines / 2;
     v->pen_done = true;   /* the pen's path starts and ends at the picture's edges */
-#else
-    (void)v;   /* the round window has its own size */
-    (void)on;
-#endif
 }

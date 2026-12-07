@@ -1,5 +1,5 @@
 /*
- * Runs the C port (../vis, VIS_FULL_SIZE) on cases read from stdin and writes every
+ * Runs the C port (../vis) on cases read from stdin and writes every
  * frame's 640 x 512 RGB565 picture to stdout, for compare.mjs. NTSC fills only the top 480 rows.
  *
  * Case:  int32 effect (-1 ends), gain, hue, trails, alternate lines, NTSC, frames
@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vis.h"
-#include "vis_tap.h"
 
 static int read_all(void *p, size_t n)
 {
@@ -20,10 +19,9 @@ int main(void)
 {
     static uint16_t picture[VIS_W * VIS_H];
     static uint32_t words[VIS_SAMPLES];
-    uint32_t *glow = vis_alloc_words(VIS_GLOW_WORDS);
     int32_t head[7];
     while (read_all(head, sizeof(head)) && head[0] >= 0) {
-        vis_t *v = vis_create(glow);
+        vis_t *v = vis_create();
         vis_set_effect(v, head[0]);
         vis_set_gain(v, head[1]);
         vis_turn_hue(v, head[2]);
@@ -41,6 +39,7 @@ int main(void)
             }
             vis_step(v);
             vis_draw(v, picture, VIS_W, 0, 0, VIS_W, vis_height(v));
+            vis_drawn(v);
             fwrite(picture, sizeof(picture), 1, stdout);
         }
         vis_destroy(v);

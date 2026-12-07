@@ -1,4 +1,4 @@
-// Compares the TV fork's C effects with the browser version (scope.js + gpu.js, BIOS tables),
+// Compares the C port's effects with the browser version (scope.js + gpu.js, BIOS tables),
 // frame by frame, pixel by pixel, with the same sound from the test CD.
 //
 //   node compare.mjs <vis_compare> <web/src> <disc .bin> <tracks.json> <tables.json> <out dir>

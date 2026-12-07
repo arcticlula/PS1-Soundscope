@@ -1,5 +1,5 @@
 /*
- * Runs the TV fork's effects (vis/, VIS_FULL_SIZE) on cases read from stdin and writes every
+ * Runs the C port (../vis, VIS_FULL_SIZE) on cases read from stdin and writes every
  * frame's 640 x 512 RGB565 picture to stdout, for compare.mjs. NTSC fills only the top 480 rows.
  *
  * Case:  int32 effect (-1 ends), gain, hue, trails, alternate lines, NTSC, frames
@@ -43,7 +43,7 @@ int main(void)
             vis_draw(v, picture, VIS_W, 0, 0, VIS_W, vis_height(v));
             fwrite(picture, sizeof(picture), 1, stdout);
         }
-        free(v);
+        vis_destroy(v);
     }
     return 0;
 }

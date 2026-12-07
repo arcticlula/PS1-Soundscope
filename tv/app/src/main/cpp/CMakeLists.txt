@@ -122,11 +122,12 @@ set(BRIDGE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/audio_engine.cpp
 )
 
-# ---------- SoundScope: the PS1 CD player's effects (the C port in vis/) ----------
+# ---------- SoundScope: the PS1 CD player's effects, the C port in the repo's c/vis ----------
+get_filename_component(VIS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../c/vis ABSOLUTE)
 set(VIS_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/vis/vis.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/vis/vis_draw.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/vis/vis_tap.c
+    ${VIS_DIR}/vis.c
+    ${VIS_DIR}/vis_draw.c
+    ${VIS_DIR}/vis_tap.c
 )
 # the effects count on 32-bit numbers wrapping round, as they do on the PS1. -O2 in debug builds
 # too: unoptimised, a 640 x 512 frame takes longer to draw than the 20 ms it has.
@@ -147,7 +148,7 @@ target_include_directories(airplay_native PRIVATE
     ${UXPLAY_LIB}/llhttp
     ${UXPLAY_LIB}/playfair
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/vis/include
+    ${VIS_DIR}/include
 )
 
 target_compile_definitions(airplay_native PRIVATE

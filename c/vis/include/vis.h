@@ -44,6 +44,8 @@ typedef struct vis vis_t;
  * read and written a whole word at a time, so they can be in instruction RAM. NULL if there's no
  * memory. */
 vis_t *vis_create(uint32_t *glow);
+/* Frees what vis_create() took. The glow stays the caller's. */
+void vis_destroy(vis_t *v);
 
 int vis_effect(const vis_t *v);
 void vis_set_effect(vis_t *v, int effect);   /* 0..VIS_EFFECTS - 1 */

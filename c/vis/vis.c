@@ -1204,6 +1204,11 @@ void vis_drawn(vis_t *v)
 
 /* ---- Settings ---- */
 
+void vis_destroy(vis_t *v)
+{
+    free(v);
+}
+
 vis_t *vis_create(uint32_t *glow)
 {
     vis_t *v = calloc(1, sizeof(*v));

@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+
+# Sony's BIOS: my dump, a memory dump and the code converted from it. Never shared.
+/private/
+
+# made again by tools/make_test_disc.py (tracks.json stays, the tests read it)
+/disc/*.bin
+/disc/*.cue
+
+# TV screen recordings and AirPlay logs
+/captures/tv/
+/captures/*.log

@@ -1,0 +1,2952 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PS1 Soundscope</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6'/%3E%3Cg fill='none' stroke-width='3' stroke-linecap='round'%3E%3Cpath stroke='%2300a' d='M4 22q6-13 12-3t12-3'/%3E%3Cpath stroke='%23d08' d='M4 19q6-13 12-3t12-3'/%3E%3Cpath stroke='%23fc0' d='M4 16q6-13 12-3t12-3'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+/*
+ * The page looks like a 1990s hi-fi unit: silver in light mode and black in dark mode.
+ * The picture fills the left side, on black. The glowing display, buttons and menu of
+ * effect pictures are on the right. Below 900 px wide, the panel moves under the picture.
+ */
+:root {
+  color-scheme: light dark;
+  --panel: light-dark(#d3d6d6, #1d1f20);
+  --panel-low: light-dark(#bcc0c1, #141516);
+  --ink: light-dark(#121415, #eceeed);
+  --soft: light-dark(#3c4346, #b0b6b8);
+  --key: light-dark(#eef0f0, #34383a);
+  --key-low: light-dark(#d5d9d9, #272a2c);
+  --edge: light-dark(#7d8589, #596065);
+  --groove: light-dark(#8e9699, #0a0b0b);
+  --glass: #06110f;
+  --glow: #7df7d6;
+  --unlit: #25463f;
+  --tint: #f00; /* the effect's main colour, set by main.js */
+  font: 15px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 460px;
+  height: 100dvh;
+  margin: 0;
+  background: #000;
+  color: var(--ink);
+}
+
+p,
+h1,
+h2,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+/* The picture */
+
+#stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+  container-type: size;
+}
+
+#tube {
+  position: relative;
+  width: min(100cqw, 133.333cqh);
+  aspect-ratio: 4 / 3;
+  container-type: inline-size;
+}
+
+#picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#picture.sharp {
+  image-rendering: pixelated;
+}
+
+#start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6cqw 5cqw 4cqw;
+  color: #fff;
+  text-align: center;
+}
+
+#start h1 {
+  font-size: clamp(32px, 8.5cqw, 88px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+#start p + p {
+  margin-top: 6px;
+}
+
+#start button {
+  margin: 0 4px 10px;
+  padding-inline: 20px;
+}
+
+#toast {
+  position: absolute;
+  left: 5%;
+  bottom: 5%;
+  color: #fff;
+  font-size: clamp(18px, 3cqw, 34px);
+  font-weight: 700;
+  text-shadow: 0 0 6px #000, 0 1px 2px #000;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+#toast.on {
+  opacity: 1;
+  transition: none;
+}
+
+#back {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  top: max(16px, env(safe-area-inset-top));
+  transition: opacity 0.3s;
+}
+
+body:not(.bare):not(.full) :is(#toast, #back) {
+  display: none;
+}
+
+.idle {
+  cursor: none;
+}
+
+.idle #back:not(:focus-visible) {
+  opacity: 0;
+}
+
+.bare {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bare #panel {
+  display: none;
+}
+
+.dropping #stage {
+  outline: 4px dashed #fff;
+  outline-offset: -12px;
+}
+
+/* The panel */
+
+#panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px max(18px, env(safe-area-inset-right)) 16px 18px;
+  overflow-y: auto;
+  background: linear-gradient(var(--panel), var(--panel-low));
+}
+
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  font-size: 17px;
+  line-height: 1;
+}
+
+#note {
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The glowing display */
+
+#display {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 14px;
+  align-items: baseline;
+  padding: 10px 16px;
+  border: 1px solid #000;
+  border-radius: 5px;
+  background: linear-gradient(#0b1a17, var(--glass) 40%);
+  box-shadow: inset 0 2px 6px #000, 0 1px 0 light-dark(#fff, #3a3f41);
+  color: var(--glow);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--glow) 55%, transparent);
+}
+
+#song {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#song {
+  font-size: 18px;
+}
+
+#lamps {
+  grid-column: 1 / -1;
+}
+
+#clock {
+  white-space: nowrap;
+}
+
+#lamps {
+  font-size: 13px;
+}
+
+#lamps span {
+  margin-right: 10px;
+  color: var(--unlit);
+  text-shadow: none;
+}
+
+#lamps .on {
+  color: inherit;
+  text-shadow: inherit;
+}
+
+/* Buttons and sliders */
+
+button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: linear-gradient(var(--key), var(--key-low));
+  box-shadow: 0 1px 2px #0005;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--key);
+}
+
+button:active,
+button[aria-pressed="true"] {
+  background: var(--key-low);
+  box-shadow: inset 0 2px 4px #0006;
+}
+
+button[aria-pressed="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border: 1px solid #0008;
+  border-radius: 50%;
+  background: var(--tint);
+}
+
+button.small {
+  min-height: 30px;
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 14px;
+}
+
+button.main {
+  border-color: #fff;
+  background: #fff;
+  color: #000;
+}
+
+button.main:hover {
+  background: #d8dcdc;
+}
+
+:focus-visible {
+  outline: 3px solid light-dark(#0050d8, #74b0ff);
+  outline-offset: 2px;
+}
+
+input[type="range"] {
+  --track: var(--groove);
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--track);
+  box-shadow: inset 0 1px 2px #0007;
+}
+
+input[type="range"]::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--track);
+  box-shadow: inset 0 1px 2px #0007;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 26px;
+  margin-top: -9px;
+  border: 1px solid #0009;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #b9bebf, #fff 45%, #6d7477 46%, #6d7477 54%, #fff 55%, #b9bebf);
+  box-shadow: 0 1px 3px #0007;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 24px;
+  border: 1px solid #0009;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #b9bebf, #fff 45%, #6d7477 46%, #6d7477 54%, #fff 55%, #b9bebf);
+  box-shadow: 0 1px 3px #0007;
+}
+
+input[type="range"]:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+#seek {
+  margin-top: 6px;
+}
+
+#hue {
+  --track: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+#transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#transport svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+#play {
+  padding-inline: 18px;
+}
+
+.playing .on-paused,
+:not(.playing) > svg > .on-playing {
+  display: none;
+}
+
+#volume-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 6px;
+}
+
+#songs {
+  max-height: 148px;
+  margin-top: 12px;
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  list-style: none;
+}
+
+#songs button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#songs button:hover {
+  background: var(--key);
+}
+
+#songs button[aria-current="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+#songs button:focus-visible {
+  outline-offset: -3px;
+}
+
+#problem {
+  margin-top: 10px;
+  font-weight: 700;
+}
+
+/* The menu of effects */
+
+#effects {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#effects button {
+  aspect-ratio: 4 / 3;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #000;
+  background: #000;
+}
+
+#effects button::before {
+  content: none;
+}
+
+#effects button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--ink);
+}
+
+#effects canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The sliders */
+
+#adjust {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 116px;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+#adjust h2,
+#switches {
+  grid-column: 1 / -1;
+}
+
+#switches {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#switches button {
+  padding-inline: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+output {
+  font-variant-numeric: tabular-nums;
+}
+
+#swatch {
+  width: 26px;
+  height: 26px;
+  border: 1px solid #0009;
+  border-radius: 3px;
+  background: var(--tint);
+}
+
+details {
+  border-top: 1px solid var(--edge);
+}
+
+details + details {
+  margin-top: -14px;
+  border-bottom: 1px solid var(--edge);
+}
+
+summary {
+  padding-block: 12px;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.options {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.options label {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.options input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  transform: translateY(3px);
+  accent-color: light-dark(#0050d8, #74b0ff);
+}
+
+table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 50%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Narrow windows and phones: the picture stays in view above the controls */
+
+@media (max-width: 899px) {
+  body:not(.bare) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    height: auto;
+  }
+
+  body:not(.bare) #stage {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: min(75vw, 52dvh);
+  }
+
+  #panel {
+    padding-left: max(18px, env(safe-area-inset-left));
+    overflow: visible;
+  }
+
+  #start {
+    padding-block: 4cqw 2cqw;
+    font-size: 14px;
+  }
+}
+
+/* you can't drag files on a phone */
+@media (hover: none) {
+  .drop {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  #volume-label {
+    display: none;
+  }
+
+  #transport {
+    justify-content: space-between;
+  }
+
+  #effects {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  #adjust {
+    grid-template-columns: auto minmax(0, 1fr) 80px;
+  }
+
+  #switches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #start p:last-child {
+    font-size: 13px;
+  }
+}
+</style>
+</head>
+<body>
+
+<main id="stage">
+  <div id="tube">
+    <canvas id="picture" width="640" height="508" role="img" aria-label="The effect, moving with the music"></canvas>
+    <div id="start">
+      <h1>PS1 Soundscope</h1>
+      <div>
+        <p>
+          <button type="button" data-do="play" class="main" id="begin" hidden>Play</button>
+          <button type="button" data-do="choose" class="main">Choose music</button>
+          <button type="button" data-do="demo">Play the demo</button>
+        </p>
+        <p class="drop">Or drop music files anywhere on this page. They stay on your device.</p>
+        <p>Some effects flash quickly. Take care if flashing lights affect you.</p>
+      </div>
+    </div>
+    <p id="toast" aria-hidden="true"></p>
+  </div>
+  <button type="button" id="back" data-do="back">Show controls</button>
+</main>
+
+<aside id="panel" aria-label="Controls">
+  <div id="deck">
+    <div id="display">
+      <p id="song">No music yet</p>
+      <p id="clock"><span id="elapsed">0:00</span> / <span id="duration">0:00</span></p>
+      <p id="lamps"><span id="lamp-trails">Trails</span> <span id="lamp-stereo">Stereo</span> <span id="lamp-video">PAL</span></p>
+    </div>
+    <input type="range" id="seek" min="0" max="1" step="any" value="0" aria-label="Position in the song">
+    <div id="transport">
+      <button type="button" data-do="previous" aria-label="Previous song" title="Previous song (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
+      <button type="button" data-do="play" id="play" aria-label="Play" title="Play or pause (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on-paused" d="M7 4v16l14-8z"/><path class="on-playing" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+      <button type="button" data-do="next" aria-label="Next song" title="Next song (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button>
+      <label id="volume-label">Volume <input type="range" id="volume" min="0" max="1" step="0.01"></label>
+      <button type="button" data-do="choose">Add music</button>
+      <input type="file" id="files" accept="audio/*" multiple hidden>
+    </div>
+    <ol id="songs" hidden></ol>
+    <p id="problem" role="alert" hidden></p>
+  </div>
+
+  <section aria-labelledby="effects-title">
+    <h2 id="effects-title">Effects <span id="note"></span></h2>
+    <div id="effects"></div>
+  </section>
+
+  <section id="adjust" aria-labelledby="adjust-title">
+    <h2 id="adjust-title">Adjust <button type="button" data-do="reset" class="small">Reset</button></h2>
+    <label for="gain">Sensitivity</label>
+    <input type="range" id="gain" min="0" max="1" step="0.001">
+    <output id="gain-value" for="gain"></output>
+    <label for="speed">Update</label>
+    <input type="range" id="speed" min="0" max="8" step="1">
+    <output id="speed-value" for="speed"></output>
+    <label for="hue">Colour</label>
+    <input type="range" id="hue" min="0" max="255" step="1">
+    <span id="swatch"></span>
+    <p id="switches">
+      <button type="button" data-do="trails" id="trails" aria-pressed="false" title="Keep long trails on (or hold T)">Long trails</button>
+      <button type="button" data-do="shuffle" title="Pick a random effect (C)">Shuffle</button>
+      <button type="button" data-do="back" title="Show only the picture (H)">Hide controls</button>
+      <button type="button" data-do="fullscreen" id="fullscreen" title="Fill the screen (F)">Full screen</button>
+    </p>
+  </section>
+
+  <details>
+    <summary>Picture options</summary>
+    <div class="options">
+      <label><input type="checkbox" id="ntsc"> <span><b>NTSC picture.</b> 640 × 480, 60 frames a second. The normal picture is PAL: 640 × 508, 50 frames a second.</span></label>
+      <label><input type="checkbox" id="interlaced"> <span><b>Alternate lines.</b> Each frame updates every other line, as a real console probably does. Trails last twice as long.</span></label>
+      <label><input type="checkbox" id="sharp"> <span><b>Sharp pixels.</b> Shows every pixel clearly, with no smoothing.</span></label>
+      <label><input type="checkbox" id="inOrder"> <span><b>Clean wave.</b> Removes the jump where new sound meets old. The PS1 shows the jump.</span></label>
+    </div>
+  </details>
+
+  <details>
+    <summary>Keyboard and controller</summary>
+    <table>
+      <thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th></tr></thead>
+      <tbody>
+        <tr><td>Previous or next effect</td><td>← →</td><td>Left, Right</td></tr>
+        <tr><td>Update more or less often</td><td>↑ ↓</td><td>Up, Down</td></tr>
+        <tr><td>Sensitivity</td><td>Hold X, then ↑ ↓</td><td>Hold Cross, then Up, Down</td></tr>
+        <tr><td>Change the colour</td><td>Hold S</td><td>Hold Square</td></tr>
+        <tr><td>Long trails</td><td>Hold T</td><td>Hold Triangle</td></tr>
+        <tr><td>Shuffle</td><td>C</td><td>Circle</td></tr>
+        <tr><td>Play or pause</td><td>Space</td><td>Start or Options</td></tr>
+        <tr><td>Previous or next song</td><td>P, N</td><td>L1, R1</td></tr>
+        <tr><td>Back or forward 5 seconds</td><td>J, L</td><td>L2, R2</td></tr>
+        <tr><td>Show or hide the controls</td><td>H</td><td>Select, Share or Create</td></tr>
+        <tr><td>Full screen</td><td>F</td><td>None</td></tr>
+      </tbody>
+    </table>
+  </details>
+</aside>
+
+<script>globalThis.ORIGINAL_TABLES = {"edges":[0,10,20,31,43,56,69,84,100,117,135,155,176,199,223,250,278,308,341,376,413,454,497,544,594,649,707,769,836,908,986,1069,1158,1255,1358,1469,1588,1717,1855,2003,2162,2334,2518,2716,2928,3157,3402,3666,3950,4255,4583,4935,5314,5720,6158,6628,7133,7676,8259,8887,9561,10285,11064,11901,12800],"weights":[2,4,6,9,12,16,22,24,26,28,30,32,34,36,38,40,42,44,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88,90,102,114,126,138,140,152,164,176,188,200,222,234,246,268,280,292,304,316,328,340,352,364,180,100],"curve":[0,6,12,17,21,25,29,33,36,40,43,45,48,51,53,55,58,60,62,64,66,68,69,71,73,74,76,77,79,80,82,83,84,86,87,88,89,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,107,108,109,110,111,112,112,113,114,115,115,116,117,117,118,119,120,120,121,122,122,123,123,124,125,125,126,126,127,128,128,129,129,130,130,131,132,132,133,133,134,134,135,135,136,136,137,137,138,138,139,139,139,140,140,141,141,142,142,143,143,143,144,144,145,145,146,146,146,147,147,148,148,148,149,149,149,150,150,151,151,151,152,152,152,153,153,154,154,154,155,155,155,156,156,156,157,157,157,158,158,158,159,159,159,159,160,160,160,161,161,161,162,162,162,163,163,163,163,164,164,164,165,165,165,165,166,166,166,167,167,167,167,168,168,168,168,169,169,169,169,170,170,170,170,171,171,171,172,172,172,172,172,173,173,173,173,174,174,174,174,175,175,175,175,176,176,176,176,177,177,177,177,177,178,178,178,178,179,179,179,179,179,180,180,180,180,180,181,181,181,181,181,182,182,182,182,183,183,183,183,183,184,184,184,184,184,185,185,185,185,185,185,186,186,186,186,186,187,187,187,187,187,188,188,188,188,188,188,189,189,189,189,189,190,190,190,190,190,190,191,191,191,191,191,191,192,192,192,192,192,192,193,193,193,193,193,193,194,194,194,194,194,194,195,195,195,195,195,195,196,196,196,196,196,196,196,197,197,197,197,197,197,198,198,198,198,198,198,198,199,199,199,199,199,199,199,200,200,200,200,200,200,201,201,201,201,201,201,201,202,202,202,202,202,202,202,202,203,203,203,203,203,203,203,204,204,204,204,204,204,204,205,205,205,205,205,205,205,205,206,206,206,206,206,206,206,206,207,207,207,207,207,207,207,208,208,208,208,208,208,208,208,208,209,209,209,209,209,209,209,209,210,210,210,210,210,210,210,210,211,211,211,211,211,211,211,211,211,212,212,212,212,212,212,212,212,213,213,213,213,213,213,213,213,213,214,214,214,214,214,214,214,214,214,215,215,215,215,215,215,215,215,215,216,216,216,216,216,216,216,216,216,217,217,217,217,217,217,217,217,217,217,218,218,218,218,218,218,218,218,218,218,219,219,219,219,219,219,219,219,219,219,220,220,220,220,220,220,220,220,220,220,221,221,221,221,221,221,221,221,221,221,222,222,222,222,222,222,222,222,222,222,223,223,223,223,223,223,223,223,223,223,223,224,224,224,224,224,224,224,224,224,224,224,225,225,225,225,225,225,225,225,225,225,225,226,226,226,226,226,226,226,226,226,226,226,227,227,227,227,227,227,227,227,227,227,227,227,228,228,228,228,228,228,228,228,228,228,228,228,229,229,229,229,229,229,229,229,229,229,229,229,230,230,230,230,230,230,230,230,230,230,230,230,231,231,231,231,231,231,231,231,231,231,231,231,232,232,232,232,232,232,232,232,232,232,232,232,232,233,233,233,233,233,233,233,233,233,233,233,233,233,234,234,234,234,234,234,234,234,234,234,234,234,234,235,235,235,235,235,235,235,235,235,235,235,235,235,236,236,236,236,236,236,236,236,236,236,236,236,236,236,237,237,237,237,237,237,237,237,237,237,237,237,237,237,238,238,238,238,238,238,238,238,238,238,238,238,238,238,239,239,239,239,239,239,239,239,239,239,239,239,239,239,239,240,240,240,240,240,240,240,240,240,240,240,240,240,240,240,241,241,241,241,241,241,241,241,241,241,241,241,241,241,241,242,242,242,242,242,242,242,242,242,242,242,242,242,242,242,243,243,243,243,243,243,243,243,243,243,243,243,243,243,243,243,244,244,244,244,244,244,244,244,244,244,244,244,244,244,244,244,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,246,246,246,246,246,246,246,246,246,246,246,246,246,246,246,246,247,247,247,247,247,247,247,247,247,247,247,247,247,247,247,247,247,248,248,248,248,248,248,248,248,248,248,248,248,248,248,248,248,248,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,250,250,250,250,250,250,250,250,250,250,250,250,250,250,250,250,250,250,251,251,251,251,251,251,251,251,251,251,251,251,251,251,251,251,251,251,252,252,252,252,252,252,252,252,252,252,252,252,252,252,252,252,252,252,252,253,253,253,253,253,253,253,253,253,253,253,253,253,253,253,253,253,253,254,254,254,254,254,254,254,254,254,254,254,254,254,254,254,254,254,254,254,254,255,255,255,255,255,255,255,255,255,255]};</script>
+<script type="module">
+const modules = {};
+modules.scope = (() => {
+/*
+ * The 24 effects, ported from ../../tools/reference.py (see ../../EFFECTS.md).
+ * No browser features are used here, so this file also runs in Node.
+ *
+ * Everything is 32-bit integer maths, and "| 0" and Math.imul wrap like the original.
+ * Each frame fills a list of shapes in the order they are ADDED. Draw them in the
+ * opposite order: last added, first drawn (gpu.js does this).
+ *
+ * Angles: 4096 = full circle. Sine and cosine: 4096 = 1.0.
+ * Colours: red | green << 8 | blue << 16.
+ */
+
+/** Controller buttons, with the same bits as a PS1 controller. */
+const PAD = {
+  L2: 0x0001, R2: 0x0002, L1: 0x0004, R1: 0x0008,
+  TRIANGLE: 0x0010, CIRCLE: 0x0020, CROSS: 0x0040, SQUARE: 0x0080,
+  SELECT: 0x0100, START: 0x0800,
+  UP: 0x1000, RIGHT: 0x2000, DOWN: 0x4000, LEFT: 0x8000,
+};
+
+/** Which effect is at each position in the Left/Right order. */
+const ORDER = [0, 1, 4, 9, 2, 5, 3, 6, 7, 8, 15, 11, 10, 16, 23, 13, 12, 17, 18, 19, 20, 14, 21, 22];
+
+/** Names by position. */
+const NAMES = [
+  'Filled wave', 'Colour bar', 'Stereo ribbon', 'Filled spectrum', 'Stereo bow', 'Slanted wave',
+  'Flower disc', 'Thin wave', 'Mirrored spectrum', 'Stereo line', 'Chunky', 'Dancing thunder',
+  'Stereo butterfly', 'Cylinders', 'Low res wave', 'Parting waves', 'Stereo squiggly', 'Triangles',
+  'Rings', 'Pipes', 'Rainbow tunnel', 'Stereo squares', 'Spinning cones', 'Radar',
+];
+
+/** Frames between sound updates for each speed setting. */
+const SPEEDS = {
+  pal: [1, 2, 3, 4, 5, 10, 15, 25, 50],
+  ntsc: [1, 2, 4, 6, 12, 15, 20, 30, 60],
+};
+
+const GAIN_MIN = 16;
+const GAIN_MAX = 768;
+const FADE_NORMAL = 0xff00; // takes the whole old picture away
+const FADE_TRAILS = 0x0800; // takes away 1 of the 31 brightness steps
+const SAMPLES = 512;
+
+// --- maths ------------------------------------------------------------------------------
+
+const div = (a, b) => (a / b) | 0; // rounds toward zero
+const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+
+const QUARTER = new Int32Array(1024);
+for (let i = 0; i < 1024; i++) QUARTER[i] = Math.floor(4096 * Math.sin((Math.PI / 2) * (i / 1024)) + 0.5);
+
+function rsin(a) {
+  if (a < 0) return -rsin(-a);
+  a &= 0xfff;
+  if (a < 0x400) return QUARTER[a];
+  if (a < 0x800) return QUARTER[0x7ff - a];
+  if (a < 0xc00) return -QUARTER[a - 0x800];
+  return -QUARTER[0xfff - a];
+}
+
+function rcos(a) {
+  a = Math.abs(a) & 0xfff;
+  if (a < 0x400) return QUARTER[0x3ff - a];
+  if (a < 0x800) return -QUARTER[a - 0x400];
+  if (a < 0xc00) return -QUARTER[0xbff - a];
+  return QUARTER[a - 0xc00];
+}
+
+const SQRT_STEPS = [1, 2, 3, 4, 4, 5, 6];
+
+/** About 64 * sqrt(a), with the original's rounding errors. */
+function sqrt12(a) {
+  a |= 0;
+  if (a === 0) return 0;
+  const v = 8 - Math.clz32(a < 0 ? ~a : a);
+  let s;
+  if (v >= 0) {
+    s = v >> 1;
+    a >>= 2 * s;
+  } else {
+    s = (v >> 1) + 1;
+    a = s < 0 ? a << (-2 * s) : a >> (2 * s);
+  }
+  let x = (a + 0x5d50ad) | 0;
+  let y = (a - 0x5d50ad) | 0;
+  for (const i of SQRT_STEPS) {
+    const dx = y >> i;
+    const dy = x >> i;
+    if (y >= 0) {
+      x = (x - dx) | 0;
+      y = (y - dy) | 0;
+    } else {
+      x = (x + dx) | 0;
+      y = (y + dy) | 0;
+    }
+  }
+  s -= 6;
+  return s >= 0 ? x << s : x >> -s;
+}
+
+const SIN_STEPS = [511, 302, 159, 81, 41, 20];
+
+/** The rough sine the stereo butterfly uses, for 0 <= a < 1024. It gives -56 at 0. */
+function roughSin(a) {
+  let x = 0x9b7;
+  let y = 0;
+  for (let i = 0; i < 6; i++) {
+    const dx = y >> i;
+    const dy = x >> i;
+    if (a >= 0) {
+      x -= dx;
+      y += dy;
+      a -= SIN_STEPS[i];
+    } else {
+      x += dx;
+      y -= dy;
+      a += SIN_STEPS[i];
+    }
+  }
+  return y + ((a * x) >> 12);
+}
+
+/** -1 for a point in the upper half (a negative angle), otherwise 0. */
+function halfTurn(x, y) {
+  return y < 0 && !(x > 0 && Math.floor((-y * 4096) / x) < 4) ? -1 : 0;
+}
+
+// --- colour -----------------------------------------------------------------------------
+
+const rgb = (r, g, b) => r | (g << 8) | (b << 16);
+const BLACK = 0;
+const WHITE = 0xffffff;
+const RED = rgb(255, 0, 0);
+const YELLOW = rgb(255, 255, 0);
+const ORANGE = rgb(255, 128, 0);
+const GOLD = rgb(255, 192, 0);
+const AMBER = rgb(255, 224, 0);
+const DARK_RED = rgb(160, 0, 0);
+const DARKER_RED = rgb(128, 0, 0);
+const MARK_BLUE = rgb(0, 32, 255);
+const MIDDLE_BLUE = rgb(0, 128, 255);
+
+/** Hue, saturation and value, 0..255 each. */
+class Hsv {
+  constructor(colour) {
+    const r = colour & 255;
+    const g = (colour >> 8) & 255;
+    const b = (colour >> 16) & 255;
+    const hi = Math.max(r, g, b);
+    const span = hi - Math.min(r, g, b);
+    const part = (c) => div(div((hi - c) * 256, 6), span);
+    this.v = hi;
+    this.s = hi ? Math.min(255, div(span * 256, hi)) : 0;
+    this.h = 0;
+    if (this.s) {
+      if (r === hi) this.h = part(b) - part(g);
+      else if (g === hi) this.h = part(r) - part(b) + 85;
+      else this.h = part(g) - part(r) + 170;
+      if (this.h < 0) this.h += 256;
+    }
+  }
+
+  rgb() {
+    const { v, s } = this;
+    if (s === 0) return rgb(v, v, v);
+    const h = (this.h &= 0xff);
+    const top = div(v << 16, 6);
+    const rise = div(0x10000 - s * 256, 6);
+    const low = v * rise;
+    const up = (from) => v * (rise + s * (h - from));
+    const down = (from) => v * (0x2aaa - s * (h - from));
+    const k = div(h, 6) * 6;
+    let r;
+    let g;
+    let b;
+    if (k < 43) [r, g, b] = [top, up(0), low];
+    else if (k < 86) [r, g, b] = [down(42), top, low];
+    else if (k < 129) [r, g, b] = [low, top, up(85)];
+    else if (k < 171) [r, g, b] = [low, down(128), top];
+    else if (k < 214) [r, g, b] = [up(170), low, top];
+    else [r, g, b] = [top, low, down(213)];
+    const out = (c) => clamp(div(c * 6, 65536), 0, 255);
+    return rgb(out(r), out(g), out(b));
+  }
+}
+
+function rotate(colour, turn) {
+  const c = new Hsv(colour);
+  c.h += turn;
+  return c.rgb();
+}
+
+function brighter(colour) {
+  const add = (shift) => Math.min(255, ((colour >> shift) & 255) + 20);
+  return rgb(add(0), add(8), add(16));
+}
+
+// --- shapes -----------------------------------------------------------------------------
+
+/** Numbers per shape: the code, then colour, x and y for up to four corners. */
+const STRIDE = 13;
+
+/**
+ * A list of shapes in one fixed-size array. The code is the PS1's GPU command, where
+ * adding 2 makes a shape semi-transparent:
+ *   0x40 flat line   0x50 shaded line   0x28 flat box
+ *   0x30 shaded triangle   0x38 shaded quad (two triangles: corners 1-2-3 and 2-3-4)
+ * Code 0 isn't a shape. It sets how semi-transparent shapes mix with the picture:
+ *   0 = half + half   1 = add   2 = subtract   3 = add a quarter
+ */
+class Shapes {
+  constructor(max = 4096) {
+    this.data = new Int32Array(max * STRIDE);
+    this.count = 0;
+  }
+
+  clear() {
+    this.count = 0;
+  }
+
+  mode(n) {
+    const o = this.count++ * STRIDE;
+    this.data[o] = 0;
+    this.data[o + 1] = n;
+  }
+
+  corner(o, c, x, y) {
+    this.data[o] = c;
+    this.data[o + 1] = x;
+    this.data[o + 2] = y;
+  }
+
+  line(x0, y0, c0, x1, y1, c1, blend = false) {
+    const o = this.count++ * STRIDE;
+    this.data[o] = blend ? 0x52 : 0x50;
+    this.corner(o + 1, c0, x0, y0);
+    this.corner(o + 4, c1, x1, y1);
+  }
+
+  flatLine(x0, y0, x1, y1, c, blend = false) {
+    const o = this.count++ * STRIDE;
+    this.data[o] = blend ? 0x42 : 0x40;
+    this.corner(o + 1, c, x0, y0);
+    this.corner(o + 4, c, x1, y1);
+  }
+
+  box(x0, y0, x1, y1, c, blend = false) {
+    const o = this.count++ * STRIDE;
+    this.data[o] = blend ? 0x2a : 0x28;
+    this.corner(o + 1, c, x0, y0);
+    this.corner(o + 4, c, x1, y0);
+    this.corner(o + 7, c, x0, y1);
+    this.corner(o + 10, c, x1, y1);
+  }
+
+  triangle(blend, c0, x0, y0, c1, x1, y1, c2, x2, y2) {
+    const o = this.count++ * STRIDE;
+    this.data[o] = blend ? 0x32 : 0x30;
+    this.corner(o + 1, c0, x0, y0);
+    this.corner(o + 4, c1, x1, y1);
+    this.corner(o + 7, c2, x2, y2);
+  }
+
+  quad(blend, c0, x0, y0, c1, x1, y1, c2, x2, y2, c3, x3, y3) {
+    const o = this.count++ * STRIDE;
+    this.data[o] = blend ? 0x3a : 0x38;
+    this.corner(o + 1, c0, x0, y0);
+    this.corner(o + 4, c1, x1, y1);
+    this.corner(o + 7, c2, x2, y2);
+    this.corner(o + 10, c3, x3, y3);
+  }
+}
+
+// --- tables -----------------------------------------------------------------------------
+
+/**
+ * The number tables for the frequency effects.
+ * edges and curve come from formulas. weights boosts the higher bands: these are my own
+ * values, with a similar shape to the original's.
+ */
+function makeTables() {
+  const edges = Array.from({ length: 65 }, (_, k) => Math.round(128 * (101 ** (k / 64) - 1)));
+  const top = Math.log(1 + 1023 / 8);
+  const curve = Array.from({ length: 1024 }, (_, i) => Math.round((255 * Math.log(1 + i / 8)) / top));
+  const weights = Array.from({ length: 64 }, (_, b) => {
+    const w = 2.25 * (b + 1) + 10.2 * Math.max(0, b - 39);
+    return Math.round(b === 62 ? w / 2 : b === 63 ? w / 4 : w);
+  });
+  return { edges, curve, weights };
+}
+
+// --- the effects ------------------------------------------------------------------------
+
+const FFT_SIZE = 256;
+const FFT_COS = Int32Array.from({ length: FFT_SIZE }, (_, i) => rcos(-16 * i));
+const FFT_SIN = Int32Array.from({ length: FFT_SIZE }, (_, i) => rsin(-16 * i));
+const BIT_REVERSED = Int32Array.from({ length: FFT_SIZE }, (_, i) => {
+  let r = 0;
+  for (let b = 0; b < 8; b++) r |= ((i >> b) & 1) << (7 - b);
+  return r;
+});
+
+const GROUP_LAST = [1, 3, 7, 15, 31, 63];
+const GROUP_WEIGHT = [32, 16, 8, 4, 2, 1];
+const ROW_WIDTH = [120, 100, 80, 60, 40, 20];
+const ROW_GAP = [400, 300, 200, 100, 50, 32];
+const RING_SIZE = [70, 45, 20];
+const RING_TURN = [0, -256, -512];
+const RING_DOT = [10, 5, 2];
+const PEN_MAX = 0x6f0;
+const FAN_LIMIT = 0x11170000;
+
+class Scope {
+  /**
+   * @param tables from makeTables()
+   * @param video 'pal' (640 x 512, 50 frames a second) or 'ntsc' (640 x 480, 60)
+   * @param random a function like Math.random
+   */
+  constructor(tables = makeTables(), video = 'pal', random = Math.random) {
+    this.tables = tables;
+    this.random = random;
+    this.shapes = new Shapes();
+
+    // settings
+    this.position = 0;
+    this.gain = 256; // sensitivity
+    this.hue = 0; // 0..0xffff is one turn
+    this.speed = 0; // index into SPEEDS
+    this.fade = FADE_NORMAL;
+    this.shuffle = 0; // frames of shuffling left
+    this.lastPad = 0;
+    this.opening = false;
+    this.marksFor = 0; // frames left to show the sensitivity marks
+    this.marksOut = 1; // 1 after turning it up, -1 after turning it down
+
+    // sound
+    this.wantSound = true; // ask for new samples before the next frame
+    this.rawL = new Int16Array(SAMPLES);
+    this.rawR = new Int16Array(SAMPLES);
+    this.L = new Int32Array(SAMPLES);
+    this.R = new Int32Array(SAMPLES);
+    this.S = new Int32Array(SAMPLES); // left + right
+    this.re = new Int32Array(FFT_SIZE);
+    this.im = new Int32Array(FFT_SIZE);
+    this.swap = new Int32Array(FFT_SIZE);
+    this.peaks = new Int32Array(64);
+    this.group = new Int32Array(6);
+
+    // what the effects remember
+    this.frameNo = 0;
+    this.col = new Int32Array(7);
+    this.ringTurn = 0;
+    this.ringNow = 0;
+    this.ringWave = [0, 1, 2].map(() => new Int32Array(SAMPLES));
+    this.tunnelHold = 0;
+    this.coneAngle = new Int32Array(6);
+    this.coneTurn = 0;
+    this.sweep = 0;
+    this.sweepHold = 0;
+    this.penFrames = 0;
+    this.penCrossings = 0; // sign changes in the last frame
+    this.penBefore = 0; // and in the one before it
+
+    this.setVideo(video);
+  }
+
+  setVideo(video) {
+    this.video = video;
+    this.height = video === 'pal' ? 512 : 480;
+    this.mid = this.height >> 1;
+    this.fps = video === 'pal' ? 50 : 60;
+    this.newPenPath();
+  }
+
+  /** Call when the effects first appear: long trails make the old picture melt away. */
+  open() {
+    this.opening = true;
+  }
+
+  // --- controls
+
+  /** Apply the buttons held down during this frame (a mix of PAD values). Call once a frame. */
+  control(pad) {
+    const pressed = pad & ~this.lastPad;
+    this.lastPad = pad;
+    const cross = pad & PAD.CROSS;
+    if (pressed & PAD.LEFT) this.move(-1);
+    else if (pressed & PAD.RIGHT) this.move(1);
+    else if (pressed & PAD.UP && !cross) this.speed = Math.max(0, this.speed - 1);
+    else if (pressed & PAD.DOWN && !cross) this.speed = Math.min(SPEEDS.pal.length - 1, this.speed + 1);
+    else if (pressed & PAD.CIRCLE) this.shuffle = 35;
+
+    if (pad & PAD.SQUARE) this.hue = (this.hue + 0x400) & 0xffff;
+
+    if (pad & PAD.TRIANGLE || this.opening) this.fade = FADE_TRAILS;
+    else this.fade = this.fade > 0x7fff ? FADE_NORMAL : this.fade + 100;
+    this.opening = false;
+
+    if (cross && pad & PAD.DOWN) this.setGain(this.gain - 1 - (this.gain >> 5));
+    else if (cross && pad & PAD.UP) this.setGain(this.gain + 1 + (this.gain >> 5));
+  }
+
+  move(by) {
+    this.position = (this.position + by + ORDER.length) % ORDER.length;
+  }
+
+  /** Change the sensitivity and show the marks at the edges of the picture. */
+  setGain(gain) {
+    this.marksOut = gain < this.gain ? -1 : 1;
+    this.marksFor = 60;
+    this.gain = clamp(gain, GAIN_MIN, GAIN_MAX);
+  }
+
+  // --- sound
+
+  /** Use these samples: 512 a side, signed 16-bit. Call before frame() when wantSound is true. */
+  loadSound(rawL, rawR) {
+    this.rawL.set(rawL);
+    this.rawR.set(rawR);
+    this.wantSound = false;
+  }
+
+  scaleSound() {
+    for (let i = 0; i < SAMPLES; i++) {
+      this.L[i] = Math.imul(this.rawL[i], this.gain) >> 8;
+      this.R[i] = Math.imul(this.rawR[i], this.gain) >> 8;
+      this.S[i] = this.L[i] + this.R[i];
+    }
+  }
+
+  /** 256-point FFT of the first 256 samples. It can overflow, as it does in the original. */
+  fft() {
+    const { re, im, swap } = this;
+    for (let i = 0; i < FFT_SIZE; i++) {
+      re[i] = this.S[i] >> 1;
+      im[i] = 0;
+    }
+    for (let half = FFT_SIZE >> 1, step = 1; half > 0; half >>= 1, step <<= 1) {
+      for (let base = 0; base < FFT_SIZE; base += 2 * half) {
+        for (let k = 0; k < half; k++) {
+          const a = base + k;
+          const b = a + half;
+          const dr = (re[a] - re[b]) | 0;
+          const di = (im[a] - im[b]) | 0;
+          re[a] += re[b];
+          im[a] += im[b];
+          const c = FFT_COS[k * step];
+          const s = FFT_SIN[k * step];
+          re[b] = (Math.imul(dr, c) - Math.imul(di, s)) >> 12;
+          im[b] = (Math.imul(dr, s) + Math.imul(di, c)) >> 12;
+        }
+      }
+    }
+    for (const part of [re, im]) {
+      swap.set(part);
+      for (let i = 0; i < FFT_SIZE; i++) part[i] = swap[BIT_REVERSED[i]] >> 7;
+    }
+  }
+
+  magnitude(n) {
+    return sqrt12(Math.imul(this.re[n], this.re[n]) + Math.imul(this.im[n], this.im[n]));
+  }
+
+  storeBand(b, magnitude) {
+    const v = Math.min(1023, Math.imul(magnitude >> 11, this.tables.weights[b]) >>> 7);
+    this.peaks[b] = Math.max(div(this.peaks[b] * 85, 100), this.tables.curve[v]);
+  }
+
+  /** 64 bands: the first 64 FFT bins. */
+  spectrumLinear() {
+    this.fft();
+    for (let b = 0; b < 64; b++) this.storeBand(b, this.magnitude(b));
+  }
+
+  /** 64 bands, narrow at the bottom: each is the average magnitude between two edges. */
+  spectrumLog() {
+    this.fft();
+    const { edges } = this.tables;
+    let prevEdge = edges[0];
+    let bin = 0; // the last whole bin we passed, and its position (100 per bin)
+    let binAt = 0;
+    let here = this.magnitude(0);
+    const at = (edge) => {
+      const m = this.magnitude(bin);
+      return m + div(Math.imul(this.magnitude(bin + 1) - m, edge - binAt), 100);
+    };
+    for (let b = 0; b < 64; b++) {
+      const edge = edges[b + 1];
+      let area;
+      if (edge < binAt + 100) {
+        const now = at(edge);
+        area = div(Math.imul(here + now, edge - prevEdge), 2);
+        here = now;
+      } else {
+        area = div(Math.imul(here + this.magnitude(bin + 1), binAt + 100 - prevEdge), 2);
+        bin++;
+        binAt += 100;
+        while (edge >= binAt + 100) {
+          here = this.magnitude(bin + 1);
+          area = (area + Math.imul(here + this.magnitude(bin), 50)) | 0;
+          bin++;
+          binAt += 100;
+        }
+        if (binAt < edge) {
+          const now = at(edge);
+          area = (area + div(Math.imul(now + this.magnitude(bin), edge - binAt), 2)) | 0;
+          here = now;
+        }
+      }
+      this.storeBand(b, div(area, edge - prevEdge));
+      prevEdge = edge;
+    }
+  }
+
+  /** Fill group[] with the six frequency groups and return their total. */
+  groups() {
+    let total = 0;
+    for (let g = 0, b = 0; g < 6; g++) {
+      let sum = 0;
+      for (; b <= GROUP_LAST[g]; b++) sum += this.peaks[b];
+      this.group[g] = sum * GROUP_WEIGHT[g];
+      total += this.group[g];
+    }
+    return total;
+  }
+
+  /** Like groups(), but six equal groups when it is silent. */
+  groupsOrEqual() {
+    const total = this.groups();
+    if (total) return total;
+    this.group.fill(1);
+    return 6;
+  }
+
+  // --- colours
+
+  updateColours(effect) {
+    const turn = this.hue >> 8;
+    const { col } = this;
+    switch (effect) {
+      case 0: case 10: case 11: case 13:
+        col[0] = rotate(RED, turn);
+        col[1] = rotate(YELLOW, turn);
+        break;
+      case 1:
+        col[0] = rotate(RED, turn);
+        col[2] = rotate(ORANGE, turn);
+        break;
+      case 2: case 3: case 4: case 5: case 9:
+        col[0] = rotate(RED, turn);
+        col[3] = rotate(GOLD, turn);
+        break;
+      case 6: case 8:
+        col[3] = rotate(GOLD, turn);
+        break;
+      case 7:
+        col[6] = rotate(AMBER, turn);
+        col[4] = rotate(DARK_RED, turn + 4);
+        col[5] = rotate(DARKER_RED, turn + 4);
+        break;
+      case 12: case 14:
+        col[0] = brighter(rotate(RED, turn));
+        col[1] = brighter(rotate(YELLOW, turn));
+        break;
+      case 15:
+        col[0] = rotate(RED, turn);
+        col[1] = brighter(rotate(YELLOW, turn));
+        break;
+      case 16: case 17: case 18: {
+        const tint = new Hsv(RED);
+        const rings = effect === 18;
+        tint.h += turn;
+        if (rings) tint.s -= 20;
+        for (let k = 0; k < (rings ? 3 : 6); k++) {
+          col[k] = tint.rgb();
+          tint.h += rings ? 10 : 20;
+        }
+        break;
+      }
+      case 19: case 22: case 23: {
+        const tint = new Hsv(RED);
+        tint.h += turn;
+        tint.s -= effect === 23 ? 20 : 30;
+        col[0] = tint.rgb();
+        break;
+      }
+      default: // 20 and 21 make their own
+    }
+  }
+
+  // --- one frame
+
+  /** Build the next frame. Returns the shapes, in the order they were added. */
+  frame() {
+    const out = this.shapes;
+    out.clear();
+    if (this.shuffle) {
+      this.fade = FADE_NORMAL;
+      this.shuffle--;
+      if (!(this.frameNo & 1)) this.pickRandom();
+    }
+    this.scaleSound();
+    const effect = ORDER[this.position];
+    this.updateColours(effect);
+    this.drawMarks(out);
+    this[`effect${effect}`](out);
+    const speed = this.speed === 0 && this.fade !== FADE_NORMAL ? 1 : this.speed;
+    if (this.frameNo % SPEEDS[this.video][speed] === 0) this.wantSound = true;
+    this.frameNo++;
+    return out;
+  }
+
+  pickRandom() {
+    const n = Math.floor(this.random() * (ORDER.length - 1));
+    this.position = n < this.position ? n : n + 1;
+  }
+
+  /**
+   * A blue line across the middle, and marks at both edges that are further apart when the
+   * sensitivity is higher. They are added first, so they end up on top.
+   */
+  drawMarks(out) {
+    if (!this.marksFor) return;
+    this.marksFor--;
+    const { gain, mid } = this;
+    out.flatLine(0, mid, 640, mid, MIDDLE_BLUE);
+    const gap = gain >> clamp(27 - Math.clz32(gain), 0, 5); // about 16 to 31, for any gain
+    for (let j = 1; j <= 8; j++) {
+      const at = 2 * j * gap;
+      if (at >= mid) break;
+      const lit = at + 4 * this.marksOut;
+      const dark = at - 4 * this.marksOut;
+      for (const way of [1, -1]) {
+        for (const x of [0, 576]) {
+          const y0 = mid + way * lit;
+          const y1 = mid + way * dark;
+          out.quad(false, MARK_BLUE, x, y0, MARK_BLUE, x + 64, y0, BLACK, x, y1, BLACK, x + 64, y1);
+        }
+      }
+    }
+  }
+
+  // ">> 11" doubles the radius on purpose
+  spotX(r, angle) {
+    return (Math.imul(r, rcos(angle)) >> 11) + 320;
+  }
+
+  spotY(r, angle) {
+    return (Math.imul(r, rsin(angle)) >> 11) + this.mid;
+  }
+
+  /** Filled wave */
+  effect0(out) {
+    const { S, mid, col } = this;
+    for (let i = 0; i < SAMPLES; i++) {
+      out.line(64 + i, mid, col[0], 64 + i, mid + clamp(S[i] >> 7, -255, 255), col[1]);
+    }
+  }
+
+  /** Colour bar: the wave changes the green part at the top and the red part at the bottom */
+  effect1(out) {
+    const { S, mid, col } = this;
+    const h = this.video === 'pal' ? 47 : 40;
+    for (let i = 0; i < SAMPLES; i++) {
+      const v = clamp((S[i] >> 7) + 128, 0, 255);
+      out.line(64 + i, mid - h, (col[0] & 0xff00ff) | (v << 8), 64 + i, mid + h, (col[2] & 0xffff00) | v);
+    }
+  }
+
+  /** Stereo bow */
+  effect2(out) {
+    const { L, R, mid, col } = this;
+    for (let i = 0; i < SAMPLES; i++) out.line(320, mid, col[0], (L[i] >> 6) + 320, mid + (R[i] >> 6), col[3]);
+  }
+
+  /** Flower disc */
+  effect3(out) {
+    const { S, mid, col } = this;
+    const x = (i) => this.spotX((S[i] >> 9) + 50, -1024 + 8 * i);
+    const y = (i) => this.spotY((S[i] >> 9) + 50, -1024 + 8 * i);
+    for (let n = 1; n <= SAMPLES; n++) {
+      const i = n % SAMPLES;
+      out.triangle(false, col[0], 320, mid, col[3], x(n - 1), y(n - 1), col[3], x(i), y(i));
+    }
+  }
+
+  /** Stereo ribbon */
+  effect4(out) {
+    const { L, R, mid, col } = this;
+    for (let i = 0; i < SAMPLES; i++) {
+      out.line(64 + i, mid + (L[i] >> 7), col[0], 64 + i, mid + (R[i] >> 7), col[3]);
+    }
+  }
+
+  /** Slanted wave */
+  effect5(out) {
+    const { S, mid, col } = this;
+    for (let i = 0; i < SAMPLES; i++) {
+      const y = mid + (S[i] >> 7);
+      out.line(60 + i, y, col[3], 68 + i, y + 8, col[0]);
+    }
+  }
+
+  /** Thin wave */
+  effect6(out) {
+    const { S, mid, col } = this;
+    for (let i = 0; i < SAMPLES - 1; i++) {
+      out.line(64 + i, (S[i] >> 7) + mid, col[3], 64 + i, (S[i + 1] >> 7) + mid, col[3]);
+    }
+  }
+
+  /** Mirrored spectrum */
+  effect7(out) {
+    const { mid, col, peaks } = this;
+    this.spectrumLog();
+    for (let b = 0; b < 64; b++) {
+      const h = Math.min(255, peaks[b] * 2);
+      const x = 72 + 8 * b;
+      out.quad(false, col[5], x, mid + h, col[6], x - 18, mid, col[6], x + 18, mid, col[4], x, mid - h);
+    }
+  }
+
+  /** Stereo line */
+  effect8(out) {
+    const { L, R, mid, col } = this;
+    let x0 = 0;
+    let y0 = 0;
+    let c0 = 0;
+    for (let i = 0; i < SAMPLES; i++) {
+      const x = L[i] >> 6;
+      const y = -R[i] >> 6;
+      const d = sqrt12(Math.imul(Math.imul(x, x) + Math.imul(y, y), 4096)) >> 12;
+      const g = clamp(i ? ((256 - d) * 3) >> 2 : div((150 - d) * 192, 150), 0, 192);
+      const c = (col[3] & 0xff00ff) | (g << 8);
+      if (i) out.line(x0, y0, c0, x + 320, y + mid, c);
+      x0 = x + 320;
+      y0 = y + mid;
+      c0 = c;
+    }
+  }
+
+  /** Filled spectrum */
+  effect9(out) {
+    const { col, peaks } = this;
+    this.spectrumLog();
+    const base = this.mid + (this.video === 'pal' ? 71 : 60);
+    for (let b = 0; b < 63; b++) {
+      const x = 68 + 8 * b;
+      const h0 = Math.min(base, peaks[b] * 2);
+      const h1 = Math.min(base, peaks[b + 1] * 2);
+      out.quad(false, col[0], x, base, col[3], x, base - h0, col[0], x + 8, base, col[3], x + 8, base - h1);
+    }
+    out.quad(false, col[0], 64, base, col[0], 576, base, col[0], 64, base + 1, col[0], 576, base + 1);
+  }
+
+  /** Stereo butterfly. The area limit has the original's two mistakes: see EFFECTS.md. */
+  effect10(out) {
+    const { L, R, mid, col } = this;
+    const limit = mid - 30;
+    let area = 0;
+    let far = 0;
+    let turn = 0;
+    let x0 = 0;
+    let y0 = 0;
+    for (let i = 0; i < 170; i++) {
+      const x = clamp(L[i] >> 6, -290, 290);
+      const y = clamp(R[i] >> 6, -limit, limit);
+      const before = far;
+      const half = halfTurn(x, y);
+      far = sqrt12(x * x + y * y) >> 6;
+      if (i === 0) {
+        turn = half;
+      } else {
+        turn = Math.abs(turn - half);
+        area = (area + Math.abs(Math.imul(Math.imul(before, far), roughSin(turn)))) | 0;
+        if (area > FAN_LIMIT) break;
+        out.triangle(true, col[0], 320, mid, col[1], x0 + 320, y0 + mid, col[1], x + 320, y + mid);
+      }
+      x0 = x;
+      y0 = y;
+    }
+    out.mode(0);
+  }
+
+  /** Dancing thunder */
+  effect11(out) {
+    const { S, col } = this;
+    for (let y = 0; y < this.height; y++) {
+      const x = (S[y] >> 7) + 320;
+      const dot = (S[y] >> 9) + 320;
+      out.flatLine(dot, y, dot, y, WHITE);
+      out.line(x - 100, y, BLACK, x, y, col[1], true);
+      out.line(x, y, col[1], x + 100, y, BLACK, true);
+    }
+    out.mode(1);
+  }
+
+  /** Stereo squiggly */
+  effect12(out) {
+    const { L, R, mid, col } = this;
+    const x = (i) => L[i] >> 6;
+    const y = (i) => -R[i] >> 6;
+    const inner = (v) => div(v * 210, 256);
+    for (let i = 1; i < 256; i++) {
+      const [ax, ay, bx, by] = [x(i - 1), y(i - 1), x(i), y(i)];
+      out.quad(true,
+        BLACK, inner(ax) + 320, mid + inner(ay), col[0], ax + 320, mid + ay,
+        BLACK, inner(bx) + 320, mid + inner(by), col[0], bx + 320, mid + by);
+    }
+    out.mode(1);
+  }
+
+  /** Parting waves */
+  effect13(out) {
+    const { L, R, col, height } = this;
+    let away = 0;
+    for (let y = 0; y < height; y++) away += Math.abs(L[y]) + Math.abs(R[y]);
+    away >>= 14;
+    const glow = (x, y) => {
+      out.line(x - 100, y, BLACK, x, y, col[1]);
+      out.line(x, y, col[1], x + 100, y, BLACK);
+    };
+    for (let y = 0; y < height; y++) {
+      const left = (L[y] >> 6) - away + 320;
+      const right = (R[y] >> 6) + away + 320;
+      glow(y & 1 ? left : right, y);
+      glow(y & 1 ? right : left, y);
+    }
+    out.mode(0);
+  }
+
+  /** Stereo squares */
+  effect14(out) {
+    const { L, R, mid, col } = this;
+    for (let i = 0; i < SAMPLES; i++) {
+      const dx = L[i] >> 6;
+      const dy = R[i] >> 6;
+      const r = sqrt12(Math.imul(dx, dx) + Math.imul(dy, dy)) >> 10 || 1;
+      const x = dx + 320;
+      const y = dy + mid;
+      out.quad(true, col[0], x - r, y - r, col[1], x + r, y - r, col[0], x - r, y + r, col[1], x + r, y + r);
+    }
+    out.mode(1);
+  }
+
+  /** A grid for effects 15 and 23: the more samples a cell holds, the brighter it is. */
+  cells(out, across, rows, shift, full, soft) {
+    const { S, mid, col } = this;
+    const tall = div(this.height + rows - 1, rows);
+    const half = tall >> 1;
+    const middle = rows >> 1;
+    const usable = 2 * middle; // 14 of the 15 rows, or all 30
+    const count = new Int32Array(rows);
+    for (let c = 0; c * across < SAMPLES; c++) {
+      count.fill(0);
+      for (let i = c * across; i < (c + 1) * across; i++) {
+        const k = div(-S[i], 1 << shift) + middle;
+        if (k >= 0 && k < usable) count[k]++;
+      }
+      for (let k = 0; k < rows; k++) {
+        if (!count[k]) continue;
+        const lit = Math.min(count[k] * 4, full);
+        const dim = (from) => div(((col[0] >> from) & 255) * lit, full) << from;
+        const colour = dim(0) | dim(8) | dim(16);
+        const x = 64 + c * across;
+        const y = mid - (k - middle) * tall;
+        if (soft) out.box(x - 10, y - 10 - half, x + across + 10, y + half + 10, colour, true);
+        else out.box(x, y - half, x + across, y - half + tall, colour);
+      }
+    }
+  }
+
+  /** Chunky */
+  effect15(out) {
+    const { S, mid, col } = this;
+    for (let i = 0; i < SAMPLES; i++) {
+      const y = (S[i] >> 7) + mid;
+      out.box(i + 56, y - 8, i + 72, y + 8, col[1], true);
+    }
+    this.cells(out, 32, 15, 12, 32, false);
+    out.mode(1);
+  }
+
+  /** Cylinders */
+  effect16(out) {
+    const { mid, col, group } = this;
+    this.spectrumLinear();
+    const silent = this.groups() === 0;
+    const total = this.groupsOrEqual();
+    const h = silent ? 0 : Math.min(240, total >> 5);
+    let x = 64;
+    for (let k = 0; k < 6; k++) {
+      const w = div(group[k] * 512, total);
+      const m = x + (w >> 1);
+      const c = col[k];
+      out.quad(false, BLACK, x, mid - h, c, m, mid - h, BLACK, x, mid + h, c, m, mid + h);
+      out.quad(false, c, m, mid - h, BLACK, x + w, mid - h, c, m, mid + h, BLACK, x + w, mid + h);
+      x += w;
+    }
+  }
+
+  /** Triangles */
+  effect17(out) {
+    const { mid, col, group } = this;
+    this.spectrumLinear();
+    this.groups();
+    for (let k = 5; k >= 0; k--) {
+      const w = ROW_WIDTH[k];
+      const gap = ROW_GAP[k];
+      const h = clamp(group[k] >> 3, 1, 240);
+      let x = (group[k] >> 4) % gap;
+      for (let n = div(gap + 511, gap); n > 0; n--, x += gap) {
+        const tip = x + (w >> 1);
+        out.triangle(true, BLACK, x, mid, BLACK, x + w, mid, col[k], tip, mid - h);
+        out.triangle(true, BLACK, 640 - x, mid, BLACK, 640 - (x + w), mid, col[k], 640 - tip, mid + h);
+      }
+    }
+    out.mode(1);
+  }
+
+  /** Rings */
+  effect18(out) {
+    const now = this.ringWave[this.ringNow];
+    for (let i = 0; i < SAMPLES; i++) now[i] = this.S[i] >> 9;
+    for (let k = 0; k < 3; k++) {
+      const wave = this.ringWave[(this.ringNow + k) % 3];
+      const dot = RING_DOT[k];
+      for (let i = 0; i < SAMPLES; i++) {
+        const angle = 8 * i + this.ringTurn + RING_TURN[k];
+        const x = this.spotX(wave[i] + RING_SIZE[k], angle);
+        const y = this.spotY(wave[i] + RING_SIZE[k], angle);
+        out.box(x - dot, y - dot, x + dot, y + dot, this.col[k], true);
+      }
+    }
+    out.mode(1);
+    this.ringTurn += 8;
+    if (this.frameNo % SPEEDS[this.video][this.speed] === 0) this.ringNow = (this.ringNow + 2) % 3;
+  }
+
+  /** Pipes. Directions: 0 = down, 1 = up, 2 = right, 3 = left; -1 ends the path. */
+  effect19(out) {
+    const { rawL, rawR, S, height, pen } = this;
+    let { x, y } = pen;
+    let n = 0;
+    let seg = 0;
+    let gone = 0;
+    let made = 0;
+    let crossings = 0;
+    let sign = -1;
+    let [dir] = pen.path[0];
+    for (;;) {
+      const s = rawL[n] + rawR[n] >= 0 ? 1 : -1;
+      if (s !== sign) crossings++;
+      sign = s;
+      let shake = S[n] >> 10;
+      if (x >= -11 && x <= 650 && y >= -11 && y < height + 11) {
+        const px = dir < 2 ? x + shake : x;
+        const py = dir < 2 ? y : y + shake;
+        out.box(px - 11, py - 11, px + 11, py + 11, this.col[0], true);
+        made++;
+      }
+      let tipX;
+      let tipY;
+      if (dir < 2) {
+        y += dir === 0 ? 4 : -4;
+        gone += 3;
+        tipX = x + shake;
+        tipY = y;
+      } else {
+        x += dir === 2 ? 4 : -4;
+        gone += 4;
+        tipX = x;
+        tipY = y + shake;
+      }
+      if (made >= PEN_MAX) break;
+      n = (n + 1) % SAMPLES;
+      if (gone >= pen.path[seg][1]) {
+        gone = 0;
+        [dir] = pen.path[++seg];
+        if (dir === -1) break;
+        // start the next stretch where the shaken pen is, so the corner joins up
+        shake = S[n] >> 10;
+        x = dir < 2 ? tipX - shake : tipX;
+        y = dir < 2 ? tipY : tipY - shake;
+      }
+    }
+    out.mode(1);
+
+    // a new path every 240 frames, or when the pitch suddenly drops
+    const { penCrossings: last, penBefore: before } = this;
+    const dropped = crossings < 30 && last < before && before >= 61 && crossings < before >> 1;
+    if (++this.penFrames % 240 === 0 || dropped) {
+      this.penFrames = 0;
+      this.newPenPath();
+    }
+    this.penBefore = last;
+    this.penCrossings = crossings;
+  }
+
+  newPenPath() {
+    const pick = (n) => Math.floor(this.random() * n);
+    const path = [];
+    let dir = pick(4);
+    for (let i = 0; i < 15; i++) {
+      path.push([dir, 125 + pick(150)]);
+      dir = dir < 2 ? 2 + pick(2) : pick(2); // turn a corner
+    }
+    path.push([-1, 0]);
+    const [first] = path[0];
+    this.pen = {
+      path,
+      x: first < 2 ? 295 + pick(50) : first === 2 ? 0 : 639,
+      y: first >= 2 ? this.mid - 20 + pick(40) : first === 0 ? 0 : this.height,
+    };
+  }
+
+  /** Rainbow tunnel */
+  effect20(out) {
+    const { S, rawL, rawR, mid, height } = this;
+    const tint = new Hsv(RED);
+    tint.h += this.hue >> 8;
+    let energy = 0;
+    for (let i = 0; i < mid; i++) energy += Math.abs(rawL[i] + rawR[i]);
+    let glow;
+    if (energy < this.tunnelHold) {
+      glow = this.tunnelHold >> 14;
+      this.tunnelHold = Math.imul(this.tunnelHold, 250) >> 8;
+    } else {
+      glow = energy >> 14;
+      this.tunnelHold = energy;
+    }
+    glow = Math.min(glow, 200);
+    let wide = Math.abs(S[0] >> 8);
+    let next = Math.abs(S[1] >> 8);
+    let k = 1;
+    let c = BLACK;
+    for (let y = 0; y < height + 8; y++) {
+      if ((y & 15) === 0) {
+        wide = next;
+        next = Math.abs(S[k++] >> 8);
+      }
+      const edge = wide + div((next - wide) * (y & 15), 16);
+      const row = y - 8;
+      out.flatLine(320 - edge, y, 320 - edge, y, WHITE);
+      out.flatLine(320 + edge, y, 320 + edge, y, WHITE);
+      if ((y & 7) === 0) {
+        tint.h--;
+        c = tint.rgb();
+      }
+      out.line(320 - glow - wide, row, BLACK, 320 - wide, row, c, true);
+      out.line(320 + wide, row, c, 320 + wide + glow, row, BLACK, true);
+      out.flatLine(321 - wide, row, 319 + wide, row, c, true);
+    }
+    out.mode(1);
+  }
+
+  /** Spinning cones */
+  effect21(out) {
+    const { mid, group, coneAngle, coneTurn } = this;
+    this.spectrumLinear();
+    const total = this.groupsOrEqual();
+    const blend = this.fade !== FADE_NORMAL;
+    const span = Math.min(total >> 3, 1280);
+    let x = div(640 - span, 2);
+    let way = 1;
+    for (let k = 0; k < 6; k++) {
+      const r = div(Math.imul(span, group[k]), total) >> 1;
+      if (!r) continue;
+      const tint = new Hsv(RED);
+      tint.h += (this.hue >> 8) + 20 * k;
+      const full = tint.v;
+      let before = tint.rgb();
+      coneAngle[k] += div(way * 2000, r);
+      const a = coneAngle[k] + coneTurn;
+      way = -way;
+      x += r;
+      const cx = (((x - 320) * rcos(coneTurn)) >> 12) + 320;
+      const cy = (((x - 320) * rsin(coneTurn)) >> 12) + mid;
+      let px = cx + ((r * rcos(a)) >> 12);
+      let py = cy + ((r * rsin(a)) >> 12);
+      for (let j = 1; j <= 32; j++) {
+        tint.v = div(full * Math.abs(16 - j), 16);
+        const now = tint.rgb();
+        const qx = cx + ((r * rcos(a + 128 * j)) >> 12);
+        const qy = cy + ((r * rsin(a + 128 * j)) >> 12);
+        out.triangle(blend, now, cx, cy, before, px, py, now, qx, qy);
+        before = now;
+        px = qx;
+        py = qy;
+      }
+      x += r;
+    }
+    this.coneTurn += 8;
+    out.mode(this.fade >= 0x2000 ? 1 : 3);
+  }
+
+  /** Radar */
+  effect22(out) {
+    const { S, col, sweep } = this;
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (let i = 0; i < SAMPLES; i++) {
+      const v = S[i] >> 9;
+      if (v < lowest) lowest = v;
+      if (v > highest) highest = v;
+    }
+    let size = highest - lowest + 20;
+    if (size < this.sweepHold) size = div(this.sweepHold * 252, 256);
+    this.sweepHold = size;
+    const reach = Math.min(size + 4, 200);
+    const tint = new Hsv(col[0]);
+    const lit = div((sweep % 4096) * 200, 4096);
+    for (let i = 0; i < SAMPLES; i++) {
+      const r = (S[i] >> 9) - lowest + 20;
+      const x = this.spotX(r, 8 * i);
+      const y = this.spotY(r, 8 * i);
+      tint.v = (((200 * i) >> 9) + 200 - lit) % 200;
+      out.box(x - 4, y - 4, x + 4, y + 4, tint.rgb(), true);
+    }
+    const step = this.fade >= 0x2000 ? 64 : 128;
+    const fan = new Hsv(col[0]);
+    fan.v = 0;
+    let before = fan.rgb();
+    for (let j = 1; j <= 32; j++) {
+      const a0 = sweep + 128 * (j - 1);
+      const a1 = sweep + 128 * j;
+      fan.v = div(step * j, 32);
+      const now = fan.rgb();
+      out.quad(true,
+        before, this.spotX(16, a0), this.spotY(16, a0), before, this.spotX(reach, a0), this.spotY(reach, a0),
+        now, this.spotX(16, a1), this.spotY(16, a1), now, this.spotX(reach, a1), this.spotY(reach, a1));
+      before = now;
+    }
+    out.mode(this.fade >= 0x2000 ? 1 : 3);
+    this.sweep += 50;
+  }
+
+  /** Low res wave */
+  effect23(out) {
+    this.cells(out, 16, 30, 11, 16, true);
+    out.mode(3);
+  }
+}
+return { PAD, ORDER, NAMES, SPEEDS, GAIN_MIN, GAIN_MAX, FADE_NORMAL, FADE_TRAILS, rsin, rcos, sqrt12, STRIDE, Shapes, makeTables, Scope };
+})();
+
+modules.buttons = (() => {
+/*
+ * The keyboard and game controllers, as one set of PS1 buttons (PAD, from scope.js).
+ */
+const { PAD } = modules.scope;
+
+const KEYS = {
+  arrowleft: PAD.LEFT, arrowright: PAD.RIGHT, arrowup: PAD.UP, arrowdown: PAD.DOWN,
+  s: PAD.SQUARE, t: PAD.TRIANGLE, c: PAD.CIRCLE, x: PAD.CROSS,
+  ' ': PAD.START, h: PAD.SELECT, p: PAD.L1, n: PAD.R1, j: PAD.L2, l: PAD.R2,
+};
+
+// in the order browsers use for a standard controller
+const CONTROLLER = [
+  PAD.CROSS, PAD.CIRCLE, PAD.SQUARE, PAD.TRIANGLE, PAD.L1, PAD.R1, PAD.L2, PAD.R2,
+  PAD.SELECT, PAD.START, 0, 0, PAD.UP, PAD.DOWN, PAD.LEFT, PAD.RIGHT,
+];
+
+// these control the player. The rest go to the effects.
+const PLAYER = [PAD.START, PAD.SELECT, PAD.L1, PAD.R1, PAD.L2, PAD.R2];
+
+class Buttons {
+  /** onPress(button) runs when one of the player's buttons is pressed. */
+  constructor(onPress) {
+    this.onPress = onPress;
+    this.held = new Set(); // keys being held
+    this.tapped = 0; // pressed since the last read(), in case they've already been let go
+    this.controllers = 0;
+    addEventListener('keydown', (event) => this.keyDown(event));
+    addEventListener('keyup', (event) => this.held.delete(event.key.toLowerCase()));
+    addEventListener('blur', () => this.held.clear());
+  }
+
+  keyDown(event) {
+    const key = event.key.toLowerCase();
+    const button = KEYS[key];
+    if (!button || event.metaKey || event.ctrlKey || event.altKey) return;
+    // when you use Tab to reach a control, it keeps the keys it needs
+    if (key.startsWith('arrow') && event.target.type === 'range') return;
+    if (key === ' ' && event.target.closest('button, summary, [type=checkbox]')) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    this.held.add(key);
+    // the player's buttons act straight away, because browsers only allow sound from a key press
+    if (PLAYER.includes(button)) this.onPress(button);
+    else this.tapped |= button;
+  }
+
+  /** The buttons held now. Call this once per frame. */
+  read() {
+    let controllers = 0;
+    for (const controller of navigator.getGamepads?.() ?? []) {
+      if (controller?.mapping !== 'standard') continue;
+      CONTROLLER.forEach((button, i) => {
+        if (controller.buttons[i]?.pressed) controllers |= button;
+      });
+    }
+    const pressed = controllers & ~this.controllers;
+    this.controllers = controllers;
+    for (const button of PLAYER) if (pressed & button) this.onPress(button);
+
+    let pad = controllers | this.tapped;
+    this.tapped = 0;
+    for (const key of this.held) pad |= KEYS[key];
+    return pad;
+  }
+}
+return { Buttons };
+})();
+
+modules.demo = (() => {
+/*
+ * A made-up tune, so you can try the effects without any music. It's 8 bars long and loops.
+ */
+
+const RATE = 44100;
+const BEAT = Math.round((RATE * 60) / 108); // samples in a beat, at 108 beats a minute
+const LENGTH = BEAT * 32;
+const CHORDS = [ // a bass note and four notes above it, in Hz, for two bars each
+  [55.0, 220.0, 261.63, 329.63, 392.0], // A minor 7
+  [43.65, 174.61, 220.0, 261.63, 329.63], // F major 7
+  [65.41, 196.0, 261.63, 329.63, 392.0], // C
+  [49.0, 196.0, 246.94, 293.66, 392.0], // G
+];
+
+const sine = (hz, t) => Math.sin(2 * Math.PI * hz * t);
+
+/** The tune as two lists of samples, from -1 to 1. */
+function makeTune() {
+  const left = new Float32Array(LENGTH);
+  const right = new Float32Array(LENGTH);
+
+  // Add a sound. It starts on a beat, and pan goes from 0 (left) to 1 (right).
+  // Anything past the end wraps round to the start, so the loop has no gap.
+  function add(beat, seconds, pan, wave) {
+    const start = Math.round(beat * BEAT);
+    const count = Math.round(seconds * RATE);
+    for (let i = 0; i < count; i++) {
+      const fadeOut = Math.min(1, (count - i) / 200); // avoids a click at the end
+      const v = wave(i / RATE) * fadeOut;
+      const at = (start + i) % LENGTH;
+      left[at] += v * (1 - pan);
+      right[at] += v * pan;
+    }
+  }
+
+  let seed = 1;
+  let last = 0;
+  function hiss() {
+    seed = (seed * 16807) % 2147483647;
+    const now = seed / 1073741824 - 1;
+    const v = now - last; // takes out the low part of the noise
+    last = now;
+    return v;
+  }
+
+  for (let beat = 0; beat < 32; beat++) {
+    add(beat, 0.4, 0.5, (t) => 1.5 * Math.sin(2 * Math.PI * (48 * t + 2.6 * (1 - Math.exp(-30 * t)))) * Math.exp(-9 * t));
+    add(beat + 0.5, 0.08, beat % 2 ? 0.3 : 0.7, (t) => 0.22 * hiss() * Math.exp(-55 * t));
+    if (beat % 2) add(beat, 0.25, 0.5, (t) => 0.4 * hiss() * Math.exp(-20 * t));
+  }
+
+  CHORDS.forEach(([bass, ...notes], n) => {
+    const start = n * 8;
+    for (let i = 0; i < 16; i++) {
+      const hz = i % 4 === 3 ? bass * 2 : bass;
+      add(start + i / 2, 0.27, 0.5, (t) => (
+        0.6 * (sine(hz, t) + 0.5 * sine(2 * hz, t) + 0.2 * sine(3 * hz, t)) * Math.min(1, t * 200) * Math.exp(-4 * t)
+      ));
+    }
+    for (const hz of notes) {
+      // the two sides are slightly out of tune with each other, which turns the stereo effects
+      const soft = (t) => 0.07 * Math.min(1, t * 3) * Math.min(1, (4.9 - t) * 2);
+      add(start, 4.9, 0, (t) => soft(t) * sine(hz * 0.998, t));
+      add(start, 4.9, 1, (t) => soft(t) * sine(hz * 1.002, t));
+    }
+    for (let i = 0; i < 32; i++) {
+      const beat = start + i / 4;
+      const hz = notes[[0, 2, 1, 3][i % 4]] * (i % 8 > 3 ? 4 : 2);
+      const pan = 0.5 + 0.45 * Math.sin((Math.PI * beat) / 8);
+      add(beat, 0.3, pan, (t) => (
+        0.22 * (sine(hz, t) + 0.3 * sine(2 * hz, t)) * Math.min(1, t * 400) * Math.exp(-12 * t)
+      ));
+    }
+  });
+
+  let peak = 0;
+  for (const side of [left, right]) for (const v of side) peak = Math.max(peak, Math.abs(v));
+  for (const side of [left, right]) for (let i = 0; i < LENGTH; i++) side[i] *= 0.9 / peak;
+  return [left, right];
+}
+
+/** The tune as a WAV file. */
+function makeDemo() {
+  const [left, right] = makeTune();
+  const bytes = LENGTH * 4;
+  const view = new DataView(new ArrayBuffer(44 + bytes));
+  const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  view.setUint32(4, 36 + bytes, true);
+  text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); // size of this part
+  view.setUint16(20, 1, true); // plain samples
+  view.setUint16(22, 2, true); // stereo
+  view.setUint32(24, RATE, true);
+  view.setUint32(28, RATE * 4, true); // bytes a second
+  view.setUint16(32, 4, true); // bytes for both sides
+  view.setUint16(34, 16, true); // bits
+  text(36, 'data');
+  view.setUint32(40, bytes, true);
+  for (let i = 0; i < LENGTH; i++) {
+    view.setInt16(44 + 4 * i, Math.round(left[i] * 32767), true);
+    view.setInt16(46 + 4 * i, Math.round(right[i] * 32767), true);
+  }
+  return new Blob([view], { type: 'audio/wav' });
+}
+return { makeTune, makeDemo };
+})();
+
+modules.gpu = (() => {
+/*
+ * Draws shapes (see scope.js) the way the PS1's graphics chip does:
+ *   - 5 bits per colour, with 4 x 4 dithering on shaded shapes and on all lines
+ *   - four ways to mix a semi-transparent shape with the picture
+ *   - triangles leave out their right and bottom edges; lines include both ends
+ * The rounding follows Mednafen, a PS1 emulator known for its accuracy.
+ * No browser features are used here, so this file also runs in Node.
+ */
+const { STRIDE } = modules.scope;
+
+const WIDTH = 640;
+const HEIGHT = 512;
+
+const OPAQUE = -1; // otherwise one of the mix modes, 0 to 3
+const ONE = 4096; // colours are worked out with 12 bits after the point
+const HALF = 2048;
+const TINY = 2 ** -22; // decides which way exact halves are rounded
+
+// DITHER[(y & 3) << 10 | (x & 3) << 8 | colour] is the 5-bit colour
+const DITHER = new Uint8Array(4096);
+[-4, 0, -3, 1, 2, -2, 3, -1, -3, 1, -4, 0, 3, -1, 2, -2].forEach((add, cell) => {
+  for (let c = 0; c < 256; c++) DITHER[(cell << 8) | c] = Math.max(0, Math.min(255, c + add)) >> 3;
+});
+
+/** Half of each colour added together, without one colour spilling into the next. */
+const average = (a, b) => (a & b) + (((a ^ b) & 0x7bde) >> 1);
+
+/** Add, with each colour limited to 31. */
+function add(a, b) {
+  const over = average(a, b) & 0x4210; // set for each colour that adds up to 32 or more
+  return (a + b - (over << 1)) | ((over << 1) - (over >> 4));
+}
+
+/** Take b from a, with each colour limited to 0. */
+function subtract(a, b) {
+  const redBlue = ((a & 0x7c1f) | 0x8020) - (b & 0x7c1f);
+  const green = ((a & 0x03e0) | 0x0400) - (b & 0x03e0);
+  const keep = (redBlue & 0x8020) | (green & 0x0400); // set for each colour that didn't go below 0
+  return ((redBlue & 0x7c1f) | (green & 0x03e0)) & (keep - (keep >> 5));
+}
+
+function mix(back, colour, how) {
+  if (how === OPAQUE) return colour;
+  if (how === 1) return add(back, colour);
+  if (how === 0) return average(back, colour);
+  if (how === 3) return add(back, (colour >> 2) & 0x1ce7);
+  return subtract(back, colour);
+}
+
+class Gpu {
+  constructor() {
+    this.pixels = new Uint16Array(WIDTH * HEIGHT); // red | green << 5 | blue << 10
+    this.rows = HEIGHT; // the rows in use: 512 for PAL, 480 for NTSC
+    this.mode = 0;
+    this.field = null; // null draws every row; 0 or 1 draws only the even or odd rows
+  }
+
+  clear() {
+    this.pixels.fill(0);
+  }
+
+  /** The first row to draw at or after y. */
+  firstRow(y) {
+    const from = Math.max(y, 0);
+    return this.field === null ? from : from + ((from ^ this.field) & 1);
+  }
+
+  get rowStep() {
+    return this.field === null ? 1 : 2;
+  }
+
+  /** Darken the whole picture. The amount is Scope.fade, and 0x800 is one brightness step. */
+  fade(amount) {
+    const { pixels, rowStep } = this;
+    const take = (amount >> 11) * 0x0421;
+    for (let y = this.firstRow(0); y < this.rows; y += rowStep) {
+      const end = (y + 1) * WIDTH;
+      for (let o = end - WIDTH; o < end; o++) {
+        if (pixels[o]) pixels[o] = subtract(pixels[o], take);
+      }
+    }
+  }
+
+  /** Draw a list of shapes, last one first. */
+  draw({ data, count }) {
+    for (let i = count - 1; i >= 0; i--) {
+      const o = i * STRIDE;
+      const code = data[o];
+      const how = code & 2 ? this.mode : OPAQUE;
+      switch (code & ~2) {
+        case 0x00: this.mode = data[o + 1]; break;
+        case 0x28: this.box(data, o + 1, how); break;
+        case 0x40: case 0x50: this.line(data, o + 1, o + 4, how); break;
+        case 0x30: this.triangle(data, o + 1, o + 4, o + 7, how); break;
+        case 0x38:
+          this.triangle(data, o + 1, o + 4, o + 7, how);
+          this.triangle(data, o + 4, o + 7, o + 10, how);
+          break;
+        default: throw new Error(`Unknown shape ${code}`);
+      }
+    }
+  }
+
+  /** A flat box. These aren't dithered. */
+  box(data, o, how) {
+    const { pixels, rowStep } = this;
+    const c = data[o];
+    const colour = ((c & 0xf8) >> 3) | ((c & 0xf800) >> 6) | ((c & 0xf80000) >> 9);
+    const left = Math.max(data[o + 1], 0);
+    const right = Math.min(data[o + 10], WIDTH);
+    const bottom = Math.min(data[o + 11], this.rows);
+    for (let y = this.firstRow(data[o + 2]); y < bottom; y += rowStep) {
+      const end = y * WIDTH + right;
+      for (let p = y * WIDTH + left; p < end; p++) pixels[p] = mix(pixels[p], colour, how);
+    }
+  }
+
+  /** A line with a colour at each end. a and b are where its ends start in data. */
+  line(data, a, b, how) {
+    if (data[a + 1] > data[b + 1]) [a, b] = [b, a]; // always from left to right
+    const x0 = data[a + 1];
+    const y0 = data[a + 2];
+    const dx = data[b + 1] - x0;
+    const dy = data[b + 2] - y0;
+    if (dx >= 1024 || Math.abs(dy) >= 512) return; // too long: the chip skips it
+
+    const { pixels, rows, field } = this;
+    const steps = Math.max(dx, Math.abs(dy));
+    const step = (shift) => (steps ? (((((data[b] >> shift) & 255) - ((data[a] >> shift) & 255)) * ONE) / steps) | 0 : 0);
+    const dr = step(0);
+    const dg = step(8);
+    const db = step(16);
+    let r = (data[a] & 255) * ONE + HALF;
+    let g = ((data[a] >> 8) & 255) * ONE + HALF;
+    let bl = ((data[a] >> 16) & 255) * ONE + HALF;
+    const startX = x0 + 0.5 - TINY;
+    const startY = y0 + 0.5 - (dy < 0 ? TINY : 0);
+    for (let i = 0; i <= steps; i++) {
+      const x = steps ? Math.floor(startX + (i * dx) / steps) : x0;
+      const y = steps ? Math.floor(startY + (i * dy) / steps) : y0;
+      if (x >= 0 && x < WIDTH && y >= 0 && y < rows && (field === null || (y & 1) === field)) {
+        const cell = ((y & 3) << 10) | ((x & 3) << 8);
+        const colour = DITHER[cell | (r >> 12)] | (DITHER[cell | (g >> 12)] << 5) | (DITHER[cell | (bl >> 12)] << 10);
+        const p = y * WIDTH + x;
+        pixels[p] = mix(pixels[p], colour, how);
+      }
+      r += dr;
+      g += dg;
+      bl += db;
+    }
+  }
+
+  /** A triangle with a colour at each corner. a, b and c are where its corners start in data. */
+  triangle(data, a, b, c, how) {
+    // the colours are worked out from the leftmost corner
+    let start = a;
+    if (data[b + 1] <= data[a + 1]) start = data[c + 1] <= data[b + 1] ? c : b;
+    else if (data[c + 1] < data[a + 1]) start = c;
+
+    // sort the corners from top to bottom
+    if (data[c + 2] < data[b + 2]) [b, c] = [c, b];
+    if (data[b + 2] < data[a + 2]) [a, b] = [b, a];
+    if (data[c + 2] < data[b + 2]) [b, c] = [c, b];
+    const ax = data[a + 1];
+    const ay = data[a + 2];
+    const bx = data[b + 1];
+    const by = data[b + 2];
+    const cx = data[c + 1];
+    const cy = data[c + 2];
+    const area = (bx - ax) * (cy - by) - (cx - bx) * (by - ay);
+    const width = Math.max(ax, bx, cx) - Math.min(ax, bx, cx);
+    if (area === 0 || width >= 1024 || cy - ay >= 512) return; // empty, or too big: the chip skips it
+
+    // how much each colour changes per pixel across and down, and its value at (0, 0)
+    const plane = (shift) => {
+      const ca = (data[a] >> shift) & 255;
+      const cb = (data[b] >> shift) & 255;
+      const cc = (data[c] >> shift) & 255;
+      const across = ((((cb - ca) * (cy - by) - (cc - cb) * (by - ay)) * ONE) / area) | 0;
+      const down = ((((bx - ax) * (cc - cb) - (cx - bx) * (cb - ca)) * ONE) / area) | 0;
+      const first = ((data[start] >> shift) & 255) * ONE + HALF;
+      return [across, down, first - across * data[start + 1] - down * data[start + 2]];
+    };
+    const [rx, ry, r0] = plane(0);
+    const [gx, gy, g0] = plane(8);
+    const [bxStep, byStep, b0] = plane(16);
+
+    const { pixels, rowStep } = this;
+    const bottom = Math.min(cy, this.rows);
+    for (let y = this.firstRow(ay); y < bottom; y += rowStep) {
+      // the long side goes from a to c, and the other from a to b, then from b to c
+      const long = ax + Math.ceil(((cx - ax) * (y - ay)) / (cy - ay));
+      const other = y < by
+        ? ax + Math.ceil(((bx - ax) * (y - ay)) / (by - ay))
+        : bx + Math.ceil(((cx - bx) * (y - by)) / (cy - by));
+      const left = Math.max(Math.min(long, other), 0);
+      const right = Math.min(Math.max(long, other), WIDTH);
+      let r = (r0 + rx * left + ry * y) | 0;
+      let g = (g0 + gx * left + gy * y) | 0;
+      let bl = (b0 + bxStep * left + byStep * y) | 0;
+      const row = (y & 3) << 10;
+      let p = y * WIDTH + left;
+      for (let x = left; x < right; x++, p++) {
+        const cell = row | ((x & 3) << 8);
+        const colour = DITHER[cell | (r >> 12)] | (DITHER[cell | (g >> 12)] << 5) | (DITHER[cell | (bl >> 12)] << 10);
+        pixels[p] = mix(pixels[p], colour, how);
+        r += rx;
+        g += gx;
+        bl += bxStep;
+      }
+    }
+  }
+}
+return { WIDTH, HEIGHT, Gpu };
+})();
+
+modules.player = (() => {
+/*
+ * Plays music files, and finds the samples you're hearing so the effects can use them.
+ */
+
+const SIZE = 512; // samples a side that the effects need
+const HISTORY = 32768; // how far back to look: 0.7 s, enough for slow wireless headphones
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const clamp16 = (v) => clamp(v, -32768, 32767);
+
+/**
+ * Turn a sample (-1 to 1) into what the PS1's effects get: 16 bits, at 0.924 of the level
+ * on the disc.
+ */
+function toRaw(sample) {
+  const s = clamp16(Math.round(sample * 32768));
+  return (clamp16((s * 31130) >> 15) * 31880) >> 15;
+}
+
+/**
+ * Copy the 512 samples that end just before buffer[end].
+ * The PS1 keeps them in a ring, so the oldest one can be anywhere, and the wave has a jump
+ * where new sound meets old. number is how many samples came before buffer[end], and
+ * decides where the jump is. With inOrder, the oldest sample goes first instead.
+ */
+function copyRing(buffer, end, number, out, inOrder = false) {
+  for (let i = 0; i < SIZE; i++) {
+    const to = inOrder ? i : (number - SIZE + i) & (SIZE - 1);
+    out[to] = toRaw(buffer[end - SIZE + i]);
+  }
+}
+
+class Player {
+  /** onChange runs whenever something worth showing changes: the song, the time, play or pause. */
+  constructor(onChange) {
+    this.onChange = onChange;
+    this.songs = []; // { name, url, demo }
+    this.index = -1; // the current song
+    this.volume = 1;
+    this.inOrder = false;
+    this.blocked = false; // true if the browser wants a click before it plays anything
+    this.left = new Float32Array(HISTORY);
+    this.right = new Float32Array(HISTORY);
+    this.audio = new Audio();
+    this.audio.addEventListener('ended', () => this.skip(1));
+    for (const event of ['play', 'pause', 'timeupdate', 'durationchange', 'error']) {
+      this.audio.addEventListener(event, onChange);
+    }
+  }
+
+  get song() {
+    return this.songs[this.index];
+  }
+
+  get playing() {
+    return !this.audio.paused;
+  }
+
+  /** Browsers only allow sound after a click or a key press, so this waits for the first play(). */
+  connect() {
+    if (this.ctx) return;
+    const ctx = new AudioContext({ sampleRate: 44100 });
+    const stereo = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' }); // mono goes to both sides
+    const split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 });
+    this.speaker = new GainNode(ctx, { gain: this.volume ** 2 });
+    ctx.createMediaElementSource(this.audio).connect(stereo);
+    // the effects get the sound before the volume control
+    stereo.connect(this.speaker).connect(ctx.destination);
+    stereo.connect(split);
+    this.taps = [0, 1].map((side) => {
+      const tap = new AnalyserNode(ctx, { fftSize: HISTORY });
+      split.connect(tap, side);
+      return tap;
+    });
+    this.ctx = ctx;
+  }
+
+  setVolume(volume) {
+    this.volume = volume;
+    if (this.speaker) this.speaker.gain.value = volume ** 2; // squared, so it sounds more even
+  }
+
+  /** Add songs, and play the first new one unless your music is already playing. */
+  add(songs) {
+    if (!songs.length) return;
+    const busy = this.playing && !this.song.demo;
+    if (this.song?.demo) this.stop();
+    this.songs = this.songs.filter((song) => !song.demo);
+    const first = this.songs.length;
+    this.songs.push(...songs);
+    if (busy) this.onChange();
+    else this.play(first);
+  }
+
+  stop() {
+    this.audio.pause();
+    this.index = -1;
+  }
+
+  async play(index = this.index) {
+    const song = this.songs[index];
+    if (!song) return;
+    if (index !== this.index) {
+      this.index = index;
+      this.audio.src = song.url;
+      this.audio.loop = !!song.demo;
+    }
+    this.connect();
+    this.ctx.resume();
+    try {
+      await this.audio.play();
+      this.blocked = false;
+    } catch (error) {
+      // it's blocked, it can't be played, or you've already chosen another song
+      this.blocked = error.name === 'NotAllowedError';
+    }
+    this.onChange();
+  }
+
+  toggle() {
+    if (this.playing) this.audio.pause();
+    else this.play();
+  }
+
+  /** Go forward or back through the songs, and round again at the end. */
+  skip(by) {
+    const to = (this.index + by + this.songs.length) % this.songs.length;
+    if (to === this.index) this.audio.currentTime = 0;
+    this.play(to);
+  }
+
+  seek(seconds) {
+    const { duration } = this.audio;
+    if (duration > 0) this.audio.currentTime = clamp(seconds, 0, duration);
+  }
+
+  /** Fill left and right with the samples heard at a time (as given by performance.now()). */
+  read(time, left, right) {
+    const { ctx } = this;
+    if (!ctx) return;
+    let made;
+    for (let tries = 0; tries < 3; tries++) {
+      // if new sound arrives between reading the two sides, they don't line up: try again
+      made = ctx.currentTime;
+      this.taps[0].getFloatTimeDomainData(this.left);
+      this.taps[1].getFloatTimeDomainData(this.right);
+      if (ctx.currentTime === made) break;
+    }
+    const newest = Math.round(made * ctx.sampleRate);
+    const heard = Math.round(this.heardAt(time) * ctx.sampleRate);
+    const late = clamp(newest - heard, 0, HISTORY - SIZE);
+    copyRing(this.left, HISTORY - late, newest - late, left, this.inOrder);
+    copyRing(this.right, HISTORY - late, newest - late, right, this.inOrder);
+  }
+
+  /** Sound takes a while to reach your ears. This gives the audio time of what you hear at a time. */
+  heardAt(time) {
+    const { contextTime, performanceTime } = this.ctx.getOutputTimestamp?.() ?? {};
+    if (performanceTime) return contextTime + (time - performanceTime) / 1000;
+    return this.ctx.currentTime - (this.ctx.outputLatency || this.ctx.baseLatency || 0);
+  }
+}
+return { toRaw, copyRing, Player };
+})();
+
+modules.main = (() => {
+/*
+ * The page: runs the effects 50 or 60 times a second, and connects them to the controls.
+ */
+const { Buttons } = modules.buttons;
+const { makeDemo } = modules.demo;
+const { Gpu, WIDTH } = modules.gpu;
+const { Player } = modules.player;
+const { FADE_NORMAL, GAIN_MAX, GAIN_MIN, NAMES, PAD, SPEEDS, Scope, makeTables } = modules.scope;
+
+const $ = (id) => document.getElementById(id);
+const { body } = document;
+
+// the BIOS's own band edges, weights and curve, which build.mjs puts in the page; a page built with
+// --shareable has my own instead
+const tables = globalThis.ORIGINAL_TABLES ?? makeTables();
+const scope = new Scope(tables);
+const gpu = new Gpu();
+const left = new Int16Array(512);
+const right = new Int16Array(512);
+let started = false; // false while the start screen is showing
+let trails = false; // the "Long trails" button
+
+// --- settings, kept in the browser between visits ----------------------------------------
+
+const SETTINGS = 'soundscope';
+const saved = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS)) ?? {};
+  } catch {
+    return {};
+  }
+})();
+
+/** A saved whole number, if there is one and it makes sense. */
+function savedNumber(name, lowest, highest, otherwise) {
+  const value = saved[name];
+  return Number.isInteger(value) && value >= lowest && value <= highest ? value : otherwise;
+}
+
+let saving;
+function save() {
+  clearTimeout(saving);
+  saving = setTimeout(() => {
+    const { position, gain, hue, speed } = scope;
+    const settings = { position, gain, hue, speed, trails, volume: Math.round(player.volume * 100) };
+    for (const id of OPTIONS) settings[id] = $(id).checked;
+    try {
+      localStorage.setItem(SETTINGS, JSON.stringify(settings));
+    } catch {
+      // private windows may not allow it: the settings just won't be kept
+    }
+  }, 500);
+}
+
+// --- the picture -------------------------------------------------------------------------
+
+// screen colours for the 32,768 colours the effects can use
+const SCREEN = Uint32Array.from({ length: 0x8000 }, (_, c) => {
+  const bright = (shift) => {
+    const v = (c >> shift) & 31;
+    return (v << 3) | (v >> 2);
+  };
+  return (0xff000000 | (bright(10) << 16) | (bright(5) << 8) | bright(0)) >>> 0;
+});
+
+const canvas = $('picture');
+const paint = canvas.getContext('2d', { alpha: false });
+let image;
+let imagePixels;
+let firstLine; // a PAL console shows lines 2 to 509, and NTSC shows all 480
+
+function setVideo(video) {
+  scope.setVideo(video);
+  gpu.rows = scope.height;
+  gpu.clear();
+  firstLine = video === 'pal' ? 2 : 0;
+  canvas.height = video === 'pal' ? 508 : 480;
+  image = paint.createImageData(canvas.width, canvas.height);
+  imagePixels = new Uint32Array(image.data.buffer);
+}
+
+function showPicture() {
+  const from = firstLine * WIDTH;
+  for (let i = 0; i < imagePixels.length; i++) imagePixels[i] = SCREEN[gpu.pixels[from + i]];
+  paint.putImageData(image, 0, 0);
+}
+
+function drawFrame(screen, effects) {
+  const shapes = effects.frame();
+  screen.fade(effects.fade);
+  screen.draw(shapes);
+}
+
+/** Give the effects a made-up sound. wave(x, side) gives each sample, where x goes from 0 to 1. */
+function madeUpSound(effects, wave) {
+  for (let i = 0; i < 512; i++) {
+    left[i] = 32767 * wave(i / 512, 0);
+    right[i] = 32767 * wave(i / 512, 1);
+  }
+  effects.loadSound(left, right);
+}
+
+/** The start screen: a swirl of squares in rings that grow outwards, each ring a colour further on. It fades away behind the first effect. */
+function drawStartPicture() {
+  const effects = new Scope(tables, scope.video);
+  effects.position = NAMES.indexOf('Stereo squares');
+  const SQUARES = 20; // in each ring
+  for (let n = 0; n < 36; n++) {
+    effects.control(PAD.TRIANGLE);
+    effects.hue = (n * 0xe00) & 0xffff;
+    // Overlapping squares add up to white. A square is 1/8 of its distance from the middle wide,
+    // so each ring is 1.14 times the last to clear the older ones.
+    const size = 1.14 ** (n - 35);
+    madeUpSound(effects, (x, side) => {
+      const i = Math.round(x * 512);
+      if (i >= SQUARES) return 1; // full scale puts the other samples' squares off the screen
+      const angle = (2 * Math.PI * i) / SQUARES + n * 0.09;
+      // flat enough to stay between the title and the buttons
+      return side ? 0.15 * size * Math.sin(angle) : 0.44 * size * Math.cos(angle);
+    });
+    drawFrame(gpu, effects);
+  }
+  showPicture();
+}
+
+// these are too small or too big in the menu at the normal sensitivity (1)
+const MENU_GAIN = {
+  'Flower disc': 1.6, 'Stereo butterfly': 1.3, 'Parting waves': 0.5, 'Stereo squiggly': 1.2, 'Triangles': 2.5, 'Spinning cones': 3,
+};
+
+/** Draw each effect's picture for the menu. */
+function drawMenu() {
+  const screen = new Gpu();
+  NAMES.forEach((name, position) => {
+    // the same made-up numbers every time, so the pictures don't change
+    let seed = 7;
+    const effects = new Scope(tables, 'pal', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+    effects.position = position;
+    effects.gain *= MENU_GAIN[name] ?? 1;
+    screen.clear();
+    for (let n = 0; n < 24; n++) {
+      const turn = n / 9;
+      const wave = (cycles, x, shift) => Math.sin(2 * Math.PI * cycles * x + shift);
+      madeUpSound(effects, (x, side) => (
+        0.24 * wave(2, x, turn + 1.1 * side) + 0.1 * wave(3, x, 0.4 + 1.6 * side - turn)
+        + 0.05 * wave(11, x, 2 * turn + side) + 0.03 * wave(37, x, side)
+      ));
+      drawFrame(screen, effects);
+    }
+
+    const small = document.createElement('canvas');
+    small.width = 136;
+    small.height = 102;
+    const ctx = small.getContext('2d');
+    const out = ctx.createImageData(small.width, small.height);
+    const scale = 560 / small.width; // the middle 560 x 420 of the picture
+    for (let y = 0; y < small.height; y++) {
+      for (let x = 0; x < small.width; x++) {
+        // keep each block's brightest colours, so thin lines don't disappear
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        for (let v = Math.floor(y * scale); v < (y + 1) * scale; v++) {
+          for (let u = Math.floor(x * scale); u < (x + 1) * scale; u++) {
+            const c = screen.pixels[(v + 46) * WIDTH + u + 40];
+            r = Math.max(r, c & 31);
+            g = Math.max(g, (c >> 5) & 31);
+            b = Math.max(b, c >> 10);
+          }
+        }
+        out.data.set([r * 8, g * 8, b * 8, 255], (y * small.width + x) * 4);
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = name;
+    button.setAttribute('aria-label', name);
+    button.append(small);
+    button.addEventListener('click', () => {
+      scope.position = position;
+      showState();
+    });
+    button.addEventListener('pointerenter', () => showNote(name));
+    button.addEventListener('pointerleave', () => showNote());
+    $('effects').append(button);
+  });
+}
+
+// --- music -------------------------------------------------------------------------------
+
+const player = new Player(showSong);
+
+/** Begin, the first time there is music. */
+function start() {
+  if (started) return;
+  started = true;
+  $('start').hidden = true;
+  scope.open();
+}
+
+function playDemo() {
+  player.add([{ name: 'Demo tune', url: URL.createObjectURL(makeDemo()), demo: true }]);
+}
+
+const NOT_MUSIC = 'Those files aren’t music this page can play.';
+let notMusic = false;
+function addFiles(files) {
+  const music = [...files].filter((file) => (
+    file.type.startsWith('audio/') || /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|aiff?)$/i.test(file.name)
+  ));
+  notMusic = !music.length;
+  if (notMusic) {
+    say(NOT_MUSIC);
+    showSong();
+    setTimeout(() => {
+      notMusic = false;
+      showSong();
+    }, 6000);
+  }
+  player.add(music.map((file) => ({
+    name: file.name.replace(/\.[^.]+$/, ''),
+    url: URL.createObjectURL(file),
+  })));
+}
+
+const minutes = (seconds) => {
+  const s = Math.floor(seconds || 0);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+let shownSongs = '';
+let shownSong = null;
+function showSong() {
+  const { audio, song, songs, index } = player;
+  if (player.playing) start();
+  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  const problem = notMusic ? NOT_MUSIC : song && audio.error ? `This browser can’t play “${song.name}”.` : '';
+
+  $('song').textContent = song?.name ?? 'No music yet';
+  $('song').title = song?.name ?? '';
+  $('elapsed').textContent = minutes(audio.currentTime);
+  $('duration').textContent = minutes(duration);
+  $('seek').disabled = !duration;
+  $('seek').max = duration || 1;
+  if (!$('seek').matches(':active')) $('seek').value = audio.currentTime;
+  if ($('problem').textContent !== problem) $('problem').textContent = problem;
+  $('problem').hidden = !problem;
+  $('begin').hidden = !player.blocked;
+  $('play').classList.toggle('playing', player.playing);
+  $('play').setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
+  if (song !== shownSong) {
+    if (song) say(song.name);
+    shownSong = song;
+    stereo = false;
+    sameUpdates = 0;
+  }
+  keepAwake();
+
+  const list = `${index} ${songs.map((s) => s.url)}`;
+  if (list === shownSongs) return;
+  shownSongs = list;
+  $('songs').hidden = songs.length < 2;
+  $('songs').replaceChildren(...songs.map((s, i) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = s.name;
+    if (i === index) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => player.play(i));
+    item.append(button);
+    return item;
+  }));
+  $('songs').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+}
+
+// stop the screen from turning off while music plays
+let awake = null;
+async function keepAwake() {
+  const wanted = player.playing && !document.hidden;
+  if (wanted && !awake) {
+    awake = 'asking';
+    awake = await navigator.wakeLock?.request('screen').catch(() => null) ?? null;
+    awake?.addEventListener('release', () => (awake = null));
+  } else if (!wanted && awake?.release) {
+    awake.release();
+  }
+}
+
+// When both sides of the sound are the same, the stereo effects only draw a line, or nothing.
+let stereo = false;
+let sameUpdates = 0; // updates in a row that had sound, but no difference between the sides
+function checkStereo() {
+  let loudest = 0;
+  let difference = 0;
+  for (let i = 0; i < 512; i++) {
+    loudest = Math.max(loudest, Math.abs(left[i]));
+    difference = Math.max(difference, Math.abs(left[i] - right[i]));
+  }
+  if (difference >= 128) { // 2 pixels at normal sensitivity
+    stereo = true;
+    sameUpdates = 0;
+  } else if (loudest >= 1024 && ++sameUpdates === 100) {
+    stereo = false;
+  }
+}
+
+/** Show the effect under the mouse, or else the selected one and whether a mono song spoils it. */
+let nothingToShow = false;
+function showNote(name = '') {
+  const selected = NAMES[scope.position];
+  $('note').textContent = name || (nothingToShow ? `${selected} (this song is mono)` : selected);
+}
+
+// --- controls ----------------------------------------------------------------------------
+
+/** Show a message over the picture. You only see it when the controls are hidden. */
+let hideMessage;
+function say(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('on');
+  clearTimeout(hideMessage);
+  hideMessage = setTimeout(() => $('toast').classList.remove('on'), 1500);
+}
+
+const full = () => document.fullscreenElement;
+
+function toggleControls() {
+  if (full()) document.exitFullscreen();
+  else body.classList.toggle('bare');
+}
+
+function toggleFull() {
+  if (full()) document.exitFullscreen();
+  else $('stage').requestFullscreen?.().catch(() => {});
+}
+
+const ACTIONS = {
+  choose: () => $('files').click(),
+  demo: playDemo,
+  play: () => (player.song ? player.toggle() : playDemo()),
+  previous: () => player.songs.length && player.skip(-1),
+  next: () => player.songs.length && player.skip(1),
+  back: toggleControls,
+  fullscreen: toggleFull,
+  shuffle: () => (scope.shuffle = 35),
+  trails: () => {
+    trails = !trails;
+    showState();
+  },
+  reset: () => {
+    Object.assign(scope, { gain: 256, hue: 0, speed: 0 });
+    trails = false;
+    showState();
+  },
+};
+
+const buttons = new Buttons((button) => {
+  if (button === PAD.START) ACTIONS.play();
+  else if (button === PAD.SELECT) toggleControls();
+  else if (button === PAD.L1) ACTIONS.previous();
+  else if (button === PAD.R1) ACTIONS.next();
+  else if (button === PAD.L2) player.seek(player.audio.currentTime - 5);
+  else if (button === PAD.R2) player.seek(player.audio.currentTime + 5);
+});
+
+// the sensitivity slider goes from 16 to 768 in equal ratios, so each bit makes a similar difference
+const RANGE = Math.log(GAIN_MAX / GAIN_MIN);
+
+/** Update the controls to match the effects. The buttons can change these too. */
+let shown = '';
+function showState() {
+  const { position, gain, hue, speed, fade, video } = scope;
+  const spoiled = sameUpdates >= 100 && NAMES[position].startsWith('Stereo');
+  const state = [position, gain, hue, speed, fade !== FADE_NORMAL, video, trails, stereo, spoiled].join();
+  if (state === shown) return;
+  const before = shown.split(',');
+  shown = state;
+
+  [...$('effects').children].forEach((button, i) => button.setAttribute('aria-pressed', i === position));
+  const frames = SPEEDS[video][speed];
+  const often = frames === 1 ? 'Every frame' : `Every ${frames} frames`;
+  if (before[0] && before[0] !== String(position)) say(spoiled ? `${NAMES[position]} (this song is mono)` : NAMES[position]);
+  else if (before[3] && before[3] !== String(speed)) say(`Update: ${often.toLowerCase()}`);
+
+  $('gain').value = Math.log(gain / GAIN_MIN) / RANGE;
+  $('gain-value').textContent = `${Math.round(gain / 2.56)}%`;
+  $('speed').value = speed;
+  $('speed-value').textContent = often;
+  $('hue').value = hue >> 8;
+  body.style.setProperty('--tint', `hsl(${Math.round(((hue >> 8) * 360) / 256)} 100% 50%)`);
+  $('trails').setAttribute('aria-pressed', trails);
+  $('lamp-trails').classList.toggle('on', fade !== FADE_NORMAL || trails);
+  $('lamp-stereo').classList.toggle('on', stereo);
+  $('lamp-video').classList.add('on');
+  $('lamp-video').textContent = video.toUpperCase();
+  nothingToShow = spoiled;
+  showNote();
+  save();
+}
+
+const OPTIONS = ['ntsc', 'interlaced', 'sharp', 'inOrder'];
+let field = 0;
+function applyOptions() {
+  const video = $('ntsc').checked ? 'ntsc' : 'pal';
+  if (!image || video !== scope.video) {
+    setVideo(video);
+    if (!started) drawStartPicture();
+  }
+  if (!$('interlaced').checked) gpu.field = null;
+  canvas.classList.toggle('sharp', $('sharp').checked);
+  player.inOrder = $('inOrder').checked;
+}
+
+// --- running -----------------------------------------------------------------------------
+
+function step(time) {
+  let pad = buttons.read();
+  if (!started) return;
+  if (trails) pad |= PAD.TRIANGLE;
+  scope.control(pad);
+  if (scope.wantSound) {
+    player.read(time, left, right);
+    scope.loadSound(left, right);
+    checkStereo();
+  }
+  if ($('interlaced').checked) {
+    field ^= 1;
+    gpu.field = field;
+  }
+  drawFrame(gpu, scope);
+}
+
+let next = 0; // when the next step is due
+function run(now) {
+  requestAnimationFrame(run);
+  const period = 1000 / scope.fps;
+  if (now - next > 100) next = now; // far behind, for example after being in the background: start again from here
+  let steps = 0;
+  for (; next <= now; next += period, steps++) step(next);
+  if (steps && started) {
+    showPicture();
+    showState();
+  }
+}
+
+// --- set everything up -------------------------------------------------------------------
+
+scope.position = savedNumber('position', 0, NAMES.length - 1, -1);
+if (scope.position < 0) scope.position = Math.floor(Math.random() * NAMES.length); // like the original, the first time
+scope.gain = savedNumber('gain', GAIN_MIN, GAIN_MAX, scope.gain);
+scope.hue = savedNumber('hue', 0, 0xffff, scope.hue);
+scope.speed = savedNumber('speed', 0, SPEEDS.pal.length - 1, scope.speed);
+trails = saved.trails === true;
+player.setVolume(savedNumber('volume', 0, 100, 100) / 100);
+$('volume').value = player.volume;
+for (const id of OPTIONS) {
+  $(id).checked = saved[id] === true;
+  $(id).addEventListener('change', () => {
+    applyOptions();
+    save();
+  });
+}
+applyOptions();
+drawStartPicture();
+drawMenu();
+showState();
+showSong();
+$('fullscreen').hidden = !document.fullscreenEnabled;
+
+document.addEventListener('click', (event) => {
+  const name = event.target.closest('[data-do]')?.dataset.do;
+  if (name) ACTIONS[name]();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key.toLowerCase() === 'f' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) toggleFull();
+});
+canvas.addEventListener('dblclick', toggleFull);
+document.addEventListener('fullscreenchange', () => body.classList.toggle('full', !!full()));
+document.addEventListener('visibilitychange', keepAwake);
+
+$('files').addEventListener('change', () => {
+  addFiles($('files').files);
+  $('files').value = ''; // so the same file can be chosen again
+});
+$('seek').addEventListener('input', () => player.seek($('seek').valueAsNumber));
+$('volume').addEventListener('input', () => {
+  player.setVolume($('volume').valueAsNumber);
+  save();
+});
+$('gain').addEventListener('input', () => scope.setGain(Math.round(GAIN_MIN * Math.exp(RANGE * $('gain').valueAsNumber))));
+$('speed').addEventListener('input', () => (scope.speed = $('speed').valueAsNumber));
+$('hue').addEventListener('input', () => (scope.hue = $('hue').valueAsNumber << 8));
+$('panel').addEventListener('input', showState);
+addEventListener('pointerup', () => {
+  player.ctx?.resume(); // in case the browser held the sound back until there was a click
+  // the keys control the effects again, not the last thing you clicked
+  setTimeout(() => document.activeElement.blur());
+});
+
+// drop music anywhere on the page
+addEventListener('dragover', (event) => {
+  event.preventDefault();
+  body.classList.add('dropping');
+});
+addEventListener('dragleave', (event) => {
+  if (!event.relatedTarget) body.classList.remove('dropping');
+});
+addEventListener('drop', (event) => {
+  event.preventDefault();
+  body.classList.remove('dropping');
+  addFiles(event.dataTransfer.files);
+});
+
+// hide the mouse pointer over the picture when it hasn't moved for a while
+let hidePointer;
+for (const type of ['pointermove', 'pointerdown']) {
+  $('stage').addEventListener(type, () => {
+    $('stage').classList.remove('idle');
+    clearTimeout(hidePointer);
+    hidePointer = setTimeout(() => $('stage').classList.add('idle'), 2500);
+  });
+}
+
+requestAnimationFrame(run);
+return {  };
+})();
+</script>
+</body>
+</html>

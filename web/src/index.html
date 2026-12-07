@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PS1 Soundscope</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6'/%3E%3Cg fill='none' stroke-width='3' stroke-linecap='round'%3E%3Cpath stroke='%2300a' d='M4 22q6-13 12-3t12-3'/%3E%3Cpath stroke='%23d08' d='M4 19q6-13 12-3t12-3'/%3E%3Cpath stroke='%23fc0' d='M4 16q6-13 12-3t12-3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="stage">
+  <div id="tube">
+    <canvas id="picture" width="640" height="508" role="img" aria-label="The effect, moving with the music"></canvas>
+    <div id="start">
+      <h1>PS1 Soundscope</h1>
+      <div>
+        <p>
+          <button type="button" data-do="play" class="main" id="begin" hidden>Play</button>
+          <button type="button" data-do="choose" class="main">Choose music</button>
+          <button type="button" data-do="demo">Play the demo</button>
+        </p>
+        <p class="drop">Or drop music files anywhere on this page. They stay on your device.</p>
+        <p>Some effects flash quickly. Take care if flashing lights affect you.</p>
+      </div>
+    </div>
+    <p id="toast" aria-hidden="true"></p>
+  </div>
+  <button type="button" id="back" data-do="back">Show controls</button>
+</main>
+
+<aside id="panel" aria-label="Controls">
+  <div id="deck">
+    <div id="display">
+      <p id="song">No music yet</p>
+      <p id="clock"><span id="elapsed">0:00</span> / <span id="duration">0:00</span></p>
+      <p id="lamps"><span id="lamp-trails">Trails</span> <span id="lamp-stereo">Stereo</span> <span id="lamp-video">PAL</span></p>
+    </div>
+    <input type="range" id="seek" min="0" max="1" step="any" value="0" aria-label="Position in the song">
+    <div id="transport">
+      <button type="button" data-do="previous" aria-label="Previous song" title="Previous song (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
+      <button type="button" data-do="play" id="play" aria-label="Play" title="Play or pause (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on-paused" d="M7 4v16l14-8z"/><path class="on-playing" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+      <button type="button" data-do="next" aria-label="Next song" title="Next song (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button>
+      <label id="volume-label">Volume <input type="range" id="volume" min="0" max="1" step="0.01"></label>
+      <button type="button" data-do="choose">Add music</button>
+      <input type="file" id="files" accept="audio/*" multiple hidden>
+    </div>
+    <ol id="songs" hidden></ol>
+    <p id="problem" role="alert" hidden></p>
+  </div>
+
+  <section aria-labelledby="effects-title">
+    <h2 id="effects-title">Effects <span id="note"></span></h2>
+    <div id="effects"></div>
+  </section>
+
+  <section id="adjust" aria-labelledby="adjust-title">
+    <h2 id="adjust-title">Adjust <button type="button" data-do="reset" class="small">Reset</button></h2>
+    <label for="gain">Sensitivity</label>
+    <input type="range" id="gain" min="0" max="1" step="0.001">
+    <output id="gain-value" for="gain"></output>
+    <label for="speed">Update</label>
+    <input type="range" id="speed" min="0" max="8" step="1">
+    <output id="speed-value" for="speed"></output>
+    <label for="hue">Colour</label>
+    <input type="range" id="hue" min="0" max="255" step="1">
+    <span id="swatch"></span>
+    <p id="switches">
+      <button type="button" data-do="trails" id="trails" aria-pressed="false" title="Keep long trails on (or hold T)">Long trails</button>
+      <button type="button" data-do="shuffle" title="Pick a random effect (C)">Shuffle</button>
+      <button type="button" data-do="back" title="Show only the picture (H)">Hide controls</button>
+      <button type="button" data-do="fullscreen" id="fullscreen" title="Fill the screen (F)">Full screen</button>
+    </p>
+  </section>
+
+  <details>
+    <summary>Picture options</summary>
+    <div class="options">
+      <label><input type="checkbox" id="ntsc"> <span><b>NTSC picture.</b> 640 × 480, 60 frames a second. The normal picture is PAL: 640 × 508, 50 frames a second.</span></label>
+      <label><input type="checkbox" id="interlaced"> <span><b>Alternate lines.</b> Each frame updates every other line, as a real console probably does. Trails last twice as long.</span></label>
+      <label><input type="checkbox" id="sharp"> <span><b>Sharp pixels.</b> Shows every pixel clearly, with no smoothing.</span></label>
+      <label><input type="checkbox" id="inOrder"> <span><b>Clean wave.</b> Removes the jump where new sound meets old. The PS1 shows the jump.</span></label>
+    </div>
+  </details>
+
+  <details>
+    <summary>Keyboard and controller</summary>
+    <table>
+      <thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Controller</th></tr></thead>
+      <tbody>
+        <tr><td>Previous or next effect</td><td>← →</td><td>Left, Right</td></tr>
+        <tr><td>Update more or less often</td><td>↑ ↓</td><td>Up, Down</td></tr>
+        <tr><td>Sensitivity</td><td>Hold X, then ↑ ↓</td><td>Hold Cross, then Up, Down</td></tr>
+        <tr><td>Change the colour</td><td>Hold S</td><td>Hold Square</td></tr>
+        <tr><td>Long trails</td><td>Hold T</td><td>Hold Triangle</td></tr>
+        <tr><td>Shuffle</td><td>C</td><td>Circle</td></tr>
+        <tr><td>Play or pause</td><td>Space</td><td>Start or Options</td></tr>
+        <tr><td>Previous or next song</td><td>P, N</td><td>L1, R1</td></tr>
+        <tr><td>Back or forward 5 seconds</td><td>J, L</td><td>L2, R2</td></tr>
+        <tr><td>Show or hide the controls</td><td>H</td><td>Select, Share or Create</td></tr>
+        <tr><td>Full screen</td><td>F</td><td>None</td></tr>
+      </tbody>
+    </table>
+  </details>
+</aside>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

@@ -2,6 +2,8 @@
 
 How the music visualizer in my SCPH-7502's BIOS works, and my own versions of it: in the browser, in C, and on my TV as an AirPlay speaker.
 
+![Six of the 24 effects: Rings, Mirrored spectrum, Flower disc, Triangles, Cylinders and Rainbow tunnel](captures/soundscope.gif)
+
 - **To see the effects,** open [PS1 Soundscope on my website](https://lulalab.pt/#/projects/soundscope) (see [Browser version](#browser-version)).
 - **To learn how they work,** read [EFFECTS.md](EFFECTS.md).
 - **To see them on a TV,** install the app from [Releases](https://github.com/arcticlula/PS1-Soundscope/releases/latest) (see [TV](#tv)).
@@ -13,7 +15,7 @@ How the music visualizer in my SCPH-7502's BIOS works, and my own versions of it
 | [c/](c) | The C port (`c/vis`), which the TV app draws with (see [C port](#c-port)) |
 | [tv/](tv) | The TV app: an AirPlay speaker for Android TV that shows the effects with what it plays (see [TV](#tv)) |
 | [tools/reference.py](tools/reference.py) | All 24 effects in Python. To port them, start here or from [web/src/scope.js](web/src/scope.js), which does the same in JavaScript and adds the controls. |
-| [captures/](captures) | Pictures: `as-on-a-console.png` (the model, without the emulator's line bugs), `reactions.png` (every effect with 11 sounds), `trails-and-other-colours.png`, `bios-vs-model.png`, `all-effects.png`, and two emulator pictures of each effect (`eNNa.png`, `eNNb.png`, by position). From the browser version: `browser-mp3.png` (every effect with my mono MP3) and `browser-demo.png` (with the stereo demo tune). |
+| [captures/](captures) | Pictures: `as-on-a-console.png` (the model, without the emulator's line bugs), `reactions.png` (every effect with 11 sounds), `trails-and-other-colours.png`, `bios-vs-model.png`, `all-effects.png`, and two emulator pictures of each effect (`eNNa.png`, `eNNb.png`, by position). From the browser version: `browser-mp3.png` (every effect with my mono MP3) and `browser-demo.png` (with the stereo demo tune). For this README: `soundscope.gif` (made by `node tools/make_gif.mjs`), `browser-page.png` and `tv-stereo-squares.png` (from the TV). |
 | [disc/](disc) | The test CD: nine tracks of sounds I generated. `tracks.json` lists them, and `python3 -I tools/make_test_disc.py disc` makes the image. |
 | [tables.json](tables.json) | The BIOS's three number tables. The browser page and the C port contain them too. |
 | [tools/](tools) | The other scripts (see below) |
@@ -24,6 +26,8 @@ The scripts also need a BIOS dump, `private/scph7502-bios-4.1E.bin` (or set `BIO
 ## Browser version
 
 It runs on my website, [lulalab.pt](https://lulalab.pt/#/projects/soundscope). Or double-click `web/soundscope.html`: it's one file that works offline. Either way, your music stays on your computer. It contains the BIOS's three number tables (`tables.json`). Other SoundScope projects online use the real names and numbers, so I'm fine sharing those (the rest of `private/` stays private). `node web/build.mjs <file>` writes the same page somewhere else: the copy on lulalab.pt is made this way (`public/soundscope/component/index.html` in that repo). `node web/build.mjs --shareable <file>` leaves the tables out, and that page uses my own weights. Choose music, drop files on the page or play the demo. The full list of keys and controller buttons is on the page, under "Keyboard and controller". They match the console's, except that Select hides the controls, L2 and R2 jump 5 seconds, and you can't record.
+
+![The browser version playing its demo tune with Rings](captures/browser-page.png)
 
 - **Numbers:** the page counts the effects from 1 to 24. EFFECTS.md uses positions 0 to 23, so subtract 1.
 - **Mono songs:** the six stereo effects compare left with right. With a mono song, they only draw a thin line, and Stereo butterfly draws nothing. The page says when this happens.
@@ -50,6 +54,8 @@ After changing anything in `src/`, run `node web/build.mjs` to make `soundscope.
 ## TV
 
 [tv/](tv) is my fork of [android-airplay-server](https://github.com/jqssun/android-airplay-server) for my Sony TV (Google TV, Android 12). It's an AirPlay speaker called "PS1 Soundscope": pick it as the Mac's sound output, and the TV plays the sound and shows the effects drawn from it, with the remote as the controller. [tv/SOUNDSCOPE.md](tv/SOUNDSCOPE.md) has what the fork changes, the remote's keys, and how to build and install it. Like the original, it's GPL-3.0.
+
+<img src="captures/tv-stereo-squares.png" width="480" alt="Stereo squares on my TV, from a screenshot over adb">
 
 **To install it,** download `ps1-soundscope-tv-<version>.apk` from [Releases](https://github.com/arcticlula/PS1-Soundscope/releases/latest) and install it with adb (turn on the TV's developer options and debugging first):
 
@@ -121,6 +127,7 @@ You can delete both `/tmp` folders afterwards. The emulator runs without a windo
 | `verify.py` | Compares `reference.py` with the shapes the BIOS drew |
 | `render.py` | Draws `reference.py`'s shapes like the PS1 does, and compares the pictures |
 | `reactions.py` | Makes the sound chart from a folder of pictures |
+| `make_gif.mjs` | Makes `captures/soundscope.gif`: six effects drawn by the browser version's code from its demo tune. Needs ffmpeg. |
 | `fold.py`, `names.txt` | Convert BIOS code from a memory dump into readable pseudo-C. Example: `python3 -I tools/fold.py private/ram-effect-5-playing-tone.bin -n tools/names.txt 8004860c` |
 
 **Music CD fix:** this build of PCSX-Redux tells the BIOS that every disc is a licensed game, so the CD player never opens. `session.lua` changes how the BIOS handles that one reply, but only in the emulator's memory. It first checks that the code there is the one it expects. The BIOS file never changes.

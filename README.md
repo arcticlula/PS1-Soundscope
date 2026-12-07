@@ -43,7 +43,7 @@ After changing anything in `src/`, run `node web/build.mjs` to make `soundscope.
 
 ## C port
 
-`c/vis` has the same 24 effects in C, with nothing else needed, so they also run on small devices. By default it draws into a round 240 × 240 window, for a small round screen. With `VIS_FULL_SIZE` it draws the PS1's whole 640 × 512 picture, as the TV app does, and NTSC, alternate lines and twice the resolution work too. [c/vis/include/vis.h](c/vis/include/vis.h) explains the calls: give it 512 stereo samples, step it 50 times a second and draw. It uses the BIOS's tables (`vis_tables.h`). Build it with `-fwrapv`: the effects count on 32-bit numbers wrapping round, as they do on the PS1.
+`c/vis` has the same 24 effects in C, with nothing else needed, so they also run on small devices. By default it draws into a round 240 × 240 window, for a small round screen. With `VIS_FULL_SIZE` it draws the PS1's whole 640 × 512 picture, as the TV app does, and NTSC, alternate lines and twice the resolution work too. [c/vis/include/vis.h](c/vis/include/vis.h) explains the calls: give it 512 stereo samples, step it 50 times a second and draw. It uses the BIOS's tables (`vis_tables.h`). To use it, compile `vis.c`, `vis_draw.c` and `vis_tap.c` with `-fwrapv` and `-Ic/vis/include`, plus `-DVIS_FULL_SIZE` for the whole picture. `-fwrapv` matters: the effects count on 32-bit numbers wrapping round, as they do on the PS1.
 
 `c/test/run.sh` compares it with the browser version pixel by pixel, with the test CD's sounds. It should say `84000 of 84000 frames identical`. It takes about 4 minutes and needs Node 22 or newer and `cc`.
 
@@ -113,3 +113,7 @@ You can delete both `/tmp` folders afterwards. The emulator runs without a windo
 | `fold.py`, `names.txt` | Convert BIOS code from a memory dump into readable pseudo-C. Example: `python3 -I tools/fold.py private/ram-effect-5-playing-tone.bin -n tools/names.txt 8004860c` |
 
 **Music CD fix:** this build of PCSX-Redux tells the BIOS that every disc is a licensed game, so the CD player never opens. `session.lua` changes how the BIOS handles that one reply, but only in the emulator's memory. It first checks that the code there is the one it expects. The BIOS file never changes.
+
+## Licence
+
+The TV app in `tv/` is GPL-3.0, like the app it's forked from ([tv/LICENSE](tv/LICENSE)). Everything else is mine and MIT ([LICENSE](LICENSE)), apart from the BIOS's three number tables (`tables.json`, `c/vis/vis_tables.h` and their copy in `web/soundscope.html`), which come from Sony's BIOS.

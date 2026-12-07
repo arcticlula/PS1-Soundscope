@@ -1,0 +1,26 @@
+diff --git a/lib/dnssd.h b/lib/dnssd.h
+--- a/lib/dnssd.h
++++ b/lib/dnssd.h
+@@ -45,6 +45,7 @@
+ DNSSD_API const char *dnssd_get_airplay_txt(dnssd_t *dnssd, int *length);
+ DNSSD_API const char *dnssd_get_name(dnssd_t *dnssd, int *length);
+ DNSSD_API const char *dnssd_get_hw_addr(dnssd_t *dnssd, int *length);
++DNSSD_API const char *dnssd_get_pi(dnssd_t *dnssd);
+ DNSSD_API void dnssd_set_airplay_features(dnssd_t *dnssd, int bit, int val);
+ DNSSD_API uint64_t dnssd_get_airplay_features(dnssd_t *dnssd);
+ DNSSD_API void dnssd_set_pk(dnssd_t *dnssd, char * pk_str);
+diff --git a/lib/raop_handlers.h b/lib/raop_handlers.h
+--- a/lib/raop_handlers.h
++++ b/lib/raop_handlers.h
+@@ -139,8 +139,10 @@
+     plist_t name_node = plist_new_string(name);
+     plist_dict_set_item(res_node, "name", name_node);
+ 
+-    plist_t pi_node = plist_new_string(AIRPLAY_PI);
++    plist_t pi_node = plist_new_string(dnssd_get_pi(raop->dnssd));
+     plist_dict_set_item(res_node, "pi", pi_node);
++    plist_t psi_node = plist_new_string(dnssd_get_pi(raop->dnssd));
++    plist_dict_set_item(res_node, "psi", psi_node);
+ 
+     plist_t vv_node = plist_new_uint(strtol(AIRPLAY_VV, NULL, 10));
+     plist_dict_set_item(res_node, "vv", vv_node);

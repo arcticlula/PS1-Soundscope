@@ -42,6 +42,7 @@ struct dnssd_s {
     unsigned char pin_pw;
 
     char codec_cn[16]; /* dynamic "cn" value, e.g. "0,1,2,3" */
+    char pi[37];       /* this receiver's pairing UUID, see _make_pi */
 
     char raop_servname[MAX_SERVNAME];
 };
@@ -58,6 +59,17 @@ static void _txt_set(txt_record_t *rec, const char *key, const char *val) {
         strncpy(rec->entries[rec->count].val, val, MAX_TXT_VAL - 1);
         rec->count++;
     }
+}
+
+/* UxPlay's shared AIRPLAY_PI with its last 12 digits replaced by the device id, so each
+ * receiver has its own pairing UUID that stays the same across restarts */
+static void _make_pi(char *pi, size_t size, const char *hw_addr, int hw_addr_len) {
+    if (hw_addr_len != 6) {
+        snprintf(pi, size, "%s", AIRPLAY_PI);
+        return;
+    }
+    const unsigned char *b = (const unsigned char *) hw_addr;
+    snprintf(pi, size, "%.24s%02x%02x%02x%02x%02x%02x", AIRPLAY_PI, b[0], b[1], b[2], b[3], b[4], b[5]);
 }
 
 dnssd_t *
@@ -77,6 +89,7 @@ dnssd_init(const char *name, int name_len, const char *hw_addr, int hw_addr_len,
     dnssd->name_len = name_len;
     memcpy(dnssd->hw_addr, hw_addr, hw_addr_len);
     dnssd->hw_addr_len = hw_addr_len;
+    _make_pi(dnssd->pi, sizeof(dnssd->pi), hw_addr, hw_addr_len);
     dnssd->features1 = (uint32_t) strtoul(FEATURES_1, NULL, 16);
     dnssd->features2 = (uint32_t) strtoul(FEATURES_2, NULL, 16);
     dnssd->pin_pw = pin_pw;
@@ -186,7 +199,9 @@ dnssd_register_airplay(dnssd_t *dnssd, unsigned short port)
     if (dnssd->pk) {
         _txt_set(rec, "pk", dnssd->pk);
     }
-    _txt_set(rec, "pi", AIRPLAY_PI);
+    /* pi and psi, as Sony's receiver sends: with pi alone macOS logs "Ignoring device found without pairing ID" */
+    _txt_set(rec, "pi", dnssd->pi);
+    _txt_set(rec, "psi", dnssd->pi);
     _txt_set(rec, "srcvers", AIRPLAY_SRCVERS);
     _txt_set(rec, "vv", AIRPLAY_VV);
     return 0;
@@ -214,6 +229,10 @@ const char *dnssd_get_name(dnssd_t *dnssd, int *length) {
 const char *dnssd_get_hw_addr(dnssd_t *dnssd, int *length) {
     *length = dnssd->hw_addr_len;
     return dnssd->hw_addr;
+}
+
+const char *dnssd_get_pi(dnssd_t *dnssd) {
+    return dnssd->pi;
 }
 
 void dnssd_set_pk(dnssd_t *dnssd, char *pk_str) {

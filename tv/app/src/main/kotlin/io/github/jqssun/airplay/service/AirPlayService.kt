@@ -713,6 +713,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onClientVolume(db: Float) {
         val frac = _dbToFrac(db)
         _clientVol = frac
+        // above the bottom only: senders park at -30 dB (frac 0) as the route closes
+        if (frac > 0f) prefs.edit().putFloat(Prefs.LAST_CLIENT_VOLUME, frac).apply()
         Log.d(TAG, "sender volume ${db}dB, frac $frac")
         _mainHandler.post {
             val driving = _clientVolTarget >= 0f
@@ -727,7 +729,10 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         return db
     }
 
-    private fun _clientVolExpected(): Float = if (_syncClientVol) _serverVolFrac() else _clientVol ?: 1f
+    private fun _clientVolExpected(): Float = if (_syncClientVol) _serverVolFrac() else _clientVol ?: _savedClientVol()
+
+    // the last volume a sender set; a sender that hasn't set one yet asks for it and takes it
+    private fun _savedClientVol(): Float = prefs.getFloat(Prefs.LAST_CLIENT_VOLUME, DEFAULT_CLIENT_VOL)
 
     fun clientVolume(): Float = _clientVol ?: _clientVolExpected()
 
@@ -743,7 +748,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     private fun _applyClientVol() {
         val frac = _clientVol
         if (!_syncClientVol) {
-            _setClientGain(_clientGain(frac ?: 1f))
+            _setClientGain(_clientGain(frac ?: _savedClientVol()))
             return
         }
         _setClientGain(1f)
@@ -1227,6 +1232,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         private const val CLIENT_VOL_EPS = 0.033f
         private const val CLIENT_VOL_MAX_STEPS = 32
         private const val CLIENT_VOL_TIMEOUT_MS = 800L
+        private const val DEFAULT_CLIENT_VOL = 1f / 3f  // -20 dB, until a sender has set a volume
         private const val REMOTE_STEP_MS = 100L  // a held key repeats every ~50 ms; the sender steps 1/16 a time
         private const val CHANNEL_ID = "airplay_service"
         private const val NOTIFICATION_ID = 1

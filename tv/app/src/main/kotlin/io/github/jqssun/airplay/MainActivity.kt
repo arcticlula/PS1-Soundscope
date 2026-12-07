@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val svc = (binder as? AirPlayService.LocalBinder)?.service ?: return
             service = svc
+            _refreshShown()
             svc.logCallback = logCallback
             svc.pinCallback = pinCallback
             viewModel.bindService(svc)
@@ -165,6 +166,14 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         _syncLocalNetwork()
         _refreshForeground()
+        _started = true
+        _refreshShown()
+    }
+
+    // the service turns the remote's volume keys into sender steps only while the app is on screen
+    private var _started = false
+    private fun _refreshShown() {
+        service?.activityShown = _started && !isInPip.value
     }
 
     fun enterPip() {
@@ -195,10 +204,13 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(inPip, newConfig)
         isInPip.value = inPip
+        _refreshShown()
     }
 
     override fun onStop() {
         super.onStop()
+        _started = false
+        _refreshShown()
         // never stop mid-session
         if (!viewModel.pref(Prefs.RUN_IN_BACKGROUND).value && !isChangingConfigurations &&
             viewModel.serverState.value == AirPlayService.ServerState.RUNNING &&

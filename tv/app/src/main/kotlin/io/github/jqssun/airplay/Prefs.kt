@@ -72,8 +72,8 @@ object Prefs {
 
     fun forced(v: String) = when (v) { ON -> true; OFF -> false; else -> null }
 
-    val SERVER_NAME = str("server_name", "Android AirPlay", restart = true)
-    val SERVER_PORT = int("server_port", 7000, 1..65535, restart = true)
+    val SERVER_NAME = str("server_name", "PS1 Soundscope", restart = true)
+    val SERVER_PORT = int("server_port", 7300, 1..65535, restart = true)  // the TV's own AirPlay holds 7000
     val AUTO_START = bool("auto_start", true)
     val BOOT_AUTO_START = bool("boot_auto_start", true)
     val RUN_IN_BACKGROUND = bool("run_in_background", true)
@@ -84,9 +84,10 @@ object Prefs {
     val LOW_LATENCY = bool("low_latency", false)
     val OPERATING_RATE = tri("operating_rate", restart = true)
     val SCHEDULED_OUTPUT_BUFFER_RELEASE = bool("scheduled_output_buffer_release", false, restart = true)
-    val AUDIO_AUTO_BUFFER = bool("audio_auto_buffer", true)
+    // off by default, with a 500 ms cushion: the adaptive one (about 135 ms) ran dry on the Sony TV
+    val AUDIO_AUTO_BUFFER = bool("audio_auto_buffer", false)
     // fixed cushion ms, used only when AUDIO_AUTO_BUFFER is off
-    val AUDIO_CUSHION_MS = int("audio_cushion_ms", 40, 1..1000)
+    val AUDIO_CUSHION_MS = int("audio_cushion_ms", 500, 1..1000)
     // slider step 0..4 mapping to arrival-delay percentile the cushion targets;
     // lower = less latency, higher = more stable
     val AUDIO_ADAPTIVE_STEP = int("audio_adaptive_step", 3, ADAPTIVE_PERCENTILES.indices)
@@ -95,8 +96,9 @@ object Prefs {
     val FORCE_SW_ALAC = bool("force_sw_alac", true)
     val FORCE_SW_AAC = bool("force_sw_aac", false)
     val AAC_ENABLED = bool("aac_enabled", true, restart = true)
-    // on: sender volume drives receiver volume; off: volume = receiver volume x sender volume
-    val SYNC_CLIENT_VOLUME = bool("sync_client_volume", true)
+    // on: sender volume drives receiver volume; off: volume = receiver volume x sender volume.
+    // Off by default: the Sony TV's speakers don't follow its Android music volume.
+    val SYNC_CLIENT_VOLUME = bool("sync_client_volume", false)
     val RESOLUTION = str("resolution", AUTO, restart = true) { it in setOf(AUTO, PORTRAIT, LANDSCAPE) || SIZE.matches(it) }
     val MAX_FPS = int("max_fps", 60, 1..Int.MAX_VALUE, restart = true)
     val OVERSCANNED = bool("overscanned", false, restart = true)
@@ -114,4 +116,8 @@ object Prefs {
     val ADVERTISE_AUDIO = bool("advertise_audio", true, restart = true)
     val LAUNCH_ON_CONNECT = bool("launch_on_connect", true)
     val USB_ONLY = bool("usb_only", false, restart = true)
+    val SCOPE_ALTERNATE_LINES = bool("scope_alternate_lines", true)  // SoundScope updates every other line a frame, as a PS1 probably does
+    val SCOPE_DOUBLE_SIZE = bool("scope_double_size", true)  // SoundScope draws at twice the PS1's size
+    // SoundScope as on an NTSC console, 60 frames a second, which the TV's 60 Hz screen shows evenly
+    val SCOPE_NTSC = bool("scope_ntsc", true)
 }

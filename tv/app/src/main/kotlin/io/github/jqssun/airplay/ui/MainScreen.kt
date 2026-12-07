@@ -1,6 +1,7 @@
 package io.github.jqssun.airplay.ui
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -10,6 +11,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -25,11 +28,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -48,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.jqssun.airplay.audio.TrackInfo
 import io.github.jqssun.airplay.Prefs
 import io.github.jqssun.airplay.R
 import io.github.jqssun.airplay.service.AirPlayService.ServerState
@@ -98,6 +109,9 @@ fun MainScreen(
 ) {
     var tab by remember { mutableStateOf(Tab.OVERVIEW) }
     var fullscreen by remember { mutableStateOf(false) }
+    // Back left SoundScope for the receiver's own screen. Its small window there, or the next
+    // sender, brings it back.
+    var scopeHidden by remember { mutableStateOf(false) }
     val pin by viewModel.pinCode.collectAsState()
     val connections by viewModel.connectionCount.collectAsState()
     val audioOnly by viewModel.audioOnly.collectAsState()
@@ -128,7 +142,10 @@ fun MainScreen(
 
     // manual fullscreen over the idle preview is deliberate; only undo on disconnect
     LaunchedEffect(connections) {
-        if (connections == 0) fullscreen = false
+        if (connections == 0) {
+            fullscreen = false
+            scopeHidden = false
+        }
     }
 
     // leaving video playback must not fall through to a stale mirroring fullscreen
@@ -494,6 +511,16 @@ fun MainScreen(
         return
     }
 
+    // sound alone: SoundScope fills the screen
+    if (audioOnly && connections > 0 && !scopeHidden && pin == null) {
+        BackHandler {
+            scopeHidden = true
+            tab = Tab.OVERVIEW  // where its small window is
+        }
+        SoundScopeScreen(viewModel.clientVolume.collectAsState().value)
+        return
+    }
+
     // restore system bars when exiting pip back to non-fullscreen
     LaunchedEffect(isInPip) {
         if (!isInPip && !fullscreen) {
@@ -516,6 +543,8 @@ fun MainScreen(
             onPip = onPip
         )
     } else {
+        val tabFocus = remember { Tab.entries.associateWith { FocusRequester() } }
+        val focusManager = LocalFocusManager.current
         Scaffold(
             bottomBar = {
                 Column {
@@ -531,18 +560,31 @@ fun MainScreen(
                                 onClick = { tab = t },
                                 icon = { Icon(t.icon, null) },
                                 label = { Text(stringResource(t.labelRes)) },
-                                modifier = Modifier.dpadFocus()
+                                modifier = Modifier.dpadFocus().focusRequester(tabFocus.getValue(t))
                             )
                         }
                     }
                 }
             }
         ) { padding ->
-            Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
+            Box(
+                modifier = Modifier
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    // Left with nothing further left (any row in Settings) goes to the current tab
+                    // in the bottom bar. Sliders and text fields use Left themselves and keep it.
+                    .onKeyEvent { e ->
+                        if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionLeft) return@onKeyEvent false
+                        if (!focusManager.moveFocus(FocusDirection.Left)) {
+                            runCatching { tabFocus.getValue(tab).requestFocus() }
+                        }
+                        true
+                    }
+            ) {
                 TabContent(
                     tab, viewModel, video,
                     onFullscreen = { fullscreen = true }, onPip = onPip, onLocalNetwork = onLocalNetwork,
-                    showAudioMode = audioOnly
+                    showAudioMode = audioOnly, onOpenScope = { scopeHidden = false }
                 )
             }
         }
@@ -577,12 +619,14 @@ private fun TabContent(
     onFullscreen: () -> Unit,
     onPip: () -> Unit,
     onLocalNetwork: () -> Unit,
-    showAudioMode: Boolean
+    showAudioMode: Boolean,
+    onOpenScope: () -> Unit
 ) {
     when (tab) {
         Tab.OVERVIEW -> OverviewContent(
             viewModel, video,
-            onFullscreen = onFullscreen, onPip = onPip, onLocalNetwork = onLocalNetwork, showAudioMode = showAudioMode
+            onFullscreen = onFullscreen, onPip = onPip, onLocalNetwork = onLocalNetwork, showAudioMode = showAudioMode,
+            onOpenScope = onOpenScope
         )
         Tab.LOGS -> LogsScreen(viewModel)
         Tab.SETTINGS -> SettingsScreen(viewModel)
@@ -596,7 +640,8 @@ private fun OverviewContent(
     onFullscreen: () -> Unit,
     onPip: () -> Unit,
     onLocalNetwork: () -> Unit,
-    showAudioMode: Boolean = false
+    showAudioMode: Boolean = false,
+    onOpenScope: () -> Unit = {}
 ) {
     val state by viewModel.serverState.collectAsState()
     val localNetwork by viewModel.localNetwork.collectAsState()
@@ -629,7 +674,7 @@ private fun OverviewContent(
             val connecting = state == ServerState.RUNNING && connections > 0 &&
                 !mirroringActive && !videoPlaybackActive
             if (showAudioMode && state == ServerState.RUNNING && connections > 0) {
-                NowPlayingContent(viewModel)
+                NowPlayingContent(viewModel, onOpenScope)
             } else {
                 if (state == ServerState.RUNNING && (mirroringActive || idlePreview)) {
                     video()
@@ -884,113 +929,150 @@ private fun AudioMiniController(viewModel: MainViewModel, visible: Boolean, onCl
 
 @Composable
 @AndroidxOptIn(UnstableApi::class)
-private fun NowPlayingContent(viewModel: MainViewModel) {
+private fun NowPlayingContent(viewModel: MainViewModel, onOpenScope: () -> Unit) {
     val track by viewModel.trackInfo.collectAsState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        // cover art
-        Box(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .aspectRatio(1f)
-                .fillMaxWidth(0.7f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            contentAlignment = Alignment.Center
-        ) {
-            if (track.coverArt != null) {
-                Image(
-                    bitmap = track.coverArt!!.asImageBitmap(),
-                    contentDescription = stringResource(R.string.cd_cover_art),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+        if (maxWidth > maxHeight) {
+            // a TV: SoundScope as tall as the panel, the track and its controls beside it
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ScopeWindow(
+                    track.coverArt, onOpenScope,
+                    Modifier.fillMaxHeight().aspectRatio(4f / 3f, matchHeightConstraintsFirst = true)
                 )
-            } else {
-                Icon(
-                    Icons.Default.MusicNote,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                )
+                Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    NowPlayingControls(viewModel, track)
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ScopeWindow(track.coverArt, onOpenScope, Modifier.fillMaxWidth(0.7f).aspectRatio(4f / 3f))
+                Spacer(Modifier.height(20.dp))
+                NowPlayingControls(viewModel, track)
             }
         }
+    }
+}
 
-        Spacer(Modifier.height(20.dp))
-
-        // track info
+// SoundScope, small, in place of the cover art: OK opens it over the whole screen
+@Composable
+private fun ScopeWindow(coverArt: Bitmap?, onOpen: () -> Unit, modifier: Modifier) {
+    val focus = remember { FocusRequester() }
+    val tv = isTv()
+    LaunchedEffect(Unit) {
+        if (tv) focus.requestFocusUntilLanded()
+    }
+    Box(
+        modifier = modifier
+            .focusRequester(focus)
+            .dpadFocus()
+            .clickable(onClick = onOpen)
+            .padding(4.dp)  // keeps the focus border off the picture
+            .background(Color.Black)
+    ) {
+        SoundScopeView(Modifier.fillMaxSize())
+        coverArt?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = stringResource(R.string.cd_cover_art),
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).fillMaxHeight(0.25f).aspectRatio(1f),
+                contentScale = ContentScale.Crop
+            )
+        }
         Text(
-            text = track.title.ifEmpty { stringResource(R.string.unknown_track) },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            text = stringResource(R.string.scope_open),
+            color = Color.White.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+        )
+    }
+}
+
+// The track, where it is, and the transport and volume controls
+@Composable
+private fun NowPlayingControls(viewModel: MainViewModel, track: TrackInfo) {
+    // track info
+    Text(
+        text = track.title.ifEmpty { stringResource(R.string.unknown_track) },
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+    if (track.artist.isNotEmpty()) {
+        Text(
+            text = track.artist,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (track.artist.isNotEmpty()) {
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    }
+    if (track.album.isNotEmpty()) {
+        Text(
+            text = track.album,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+
+    Spacer(Modifier.height(16.dp))
+
+    val player = viewModel.dacpPlayer
+    if (player != null) {
+        // BottomControls' default row, minus its video-overlay gradient
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PositionText(player, Modifier.padding(end = 8.dp))
+            Box(modifier = Modifier.weight(1f)) { ProgressSlider(player) }
+            DurationText(player, Modifier.padding(start = 8.dp))
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            HoldScanButton(
+                icon = Icons.Default.FastRewind,
+                contentDescription = stringResource(R.string.cd_rewind),
+                onBegin = { viewModel.audioScanBegin(false) },
+                onEnd = { viewModel.audioScanEnd() }
+            )
+            PreviousButton(player, modifier = Modifier.dpadFocus())
+            PlayPauseButton(
+                player,
+                modifier = Modifier.size(63.dp).dpadFocus(CircleShape),
+                iconSize = 40.dp
+            )
+            NextButton(player, modifier = Modifier.dpadFocus())
+            HoldScanButton(
+                icon = Icons.Default.FastForward,
+                contentDescription = stringResource(R.string.cd_fast_forward),
+                onBegin = { viewModel.audioScanBegin(true) },
+                onEnd = { viewModel.audioScanEnd() }
             )
         }
-        if (track.album.isNotEmpty()) {
-            Text(
-                text = track.album,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
-        val player = viewModel.dacpPlayer
-        if (player != null) {
-            // BottomControls' default row, minus its video-overlay gradient
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PositionText(player, Modifier.padding(end = 8.dp))
-                Box(modifier = Modifier.weight(1f)) { ProgressSlider(player) }
-                DurationText(player, Modifier.padding(start = 8.dp))
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                HoldScanButton(
-                    icon = Icons.Default.FastRewind,
-                    contentDescription = stringResource(R.string.cd_rewind),
-                    onBegin = { viewModel.audioScanBegin(false) },
-                    onEnd = { viewModel.audioScanEnd() }
-                )
-                PreviousButton(player, modifier = Modifier.dpadFocus())
-                PlayPauseButton(
-                    player,
-                    modifier = Modifier.size(63.dp).dpadFocus(CircleShape),
-                    iconSize = 40.dp
-                )
-                NextButton(player, modifier = Modifier.dpadFocus())
-                HoldScanButton(
-                    icon = Icons.Default.FastForward,
-                    contentDescription = stringResource(R.string.cd_fast_forward),
-                    onBegin = { viewModel.audioScanBegin(true) },
-                    onEnd = { viewModel.audioScanEnd() }
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
+        // the TV's own volume: only while it drives the sender, since the Sony TV applies it to its
+        // HDMI inputs and not to this sound
+        val syncVolume by viewModel.pref(Prefs.SYNC_CLIENT_VOLUME).collectAsState()
+        if (syncVolume) {
             val context = LocalContext.current
             val serverVolume = remember { ServerVolumeState(context) }
             DisposableEffect(serverVolume) { serverVolume.handleLifecycle(this) }
@@ -1001,22 +1083,22 @@ private fun NowPlayingContent(viewModel: MainViewModel) {
                 onValueChange = { serverVolume.update((it * 100).roundToInt()) },
                 onStep = { serverVolume.adjust(it > 0) }
             )
-
-            val clientVolume by viewModel.clientVolume.collectAsState()
-            val clientAdjustable by viewModel.clientVolumeAdjustable.collectAsState()
-            // sender reports back only after each dacp step
-            var clientDrag by remember { mutableStateOf<Float?>(null) }
-            val clientShown = clientDrag ?: clientVolume
-            VolumeSlider(
-                icon = painterResource(R.drawable.ic_upload),
-                label = stringResource(R.string.volume_client),
-                value = clientShown,
-                enabled = clientAdjustable,
-                onValueChange = { clientDrag = it; viewModel.setClientVolume(it) },
-                onValueChangeFinished = { clientDrag = null },
-                onStep = { viewModel.setClientVolume((clientShown + it * CLIENT_VOLUME_STEP).coerceIn(0f, 1f)) }
-            )
         }
+
+        val clientVolume by viewModel.clientVolume.collectAsState()
+        val clientAdjustable by viewModel.clientVolumeAdjustable.collectAsState()
+        // sender reports back only after each dacp step
+        var clientDrag by remember { mutableStateOf<Float?>(null) }
+        val clientShown = clientDrag ?: clientVolume
+        VolumeSlider(
+            icon = painterResource(R.drawable.ic_upload),
+            label = stringResource(R.string.volume_client),
+            value = clientShown,
+            enabled = clientAdjustable,
+            onValueChange = { clientDrag = it; viewModel.setClientVolume(it) },
+            onValueChangeFinished = { clientDrag = null },
+            onStep = { viewModel.setClientVolume((clientShown + it * CLIENT_VOLUME_STEP).coerceIn(0f, 1f)) }
+        )
     }
 }
 

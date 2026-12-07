@@ -11,7 +11,9 @@ val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
-val allAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+// -Pabis=armeabi-v7a builds only the TV's ABI, which is much faster
+val allAbis = (findProperty("abis") as String?)?.split(",")
+    ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
 android {
     namespace = "io.github.jqssun.airplay"
@@ -30,11 +32,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.jqssun.airplay"
+        applicationId = "pt.lulalab.soundscope"
         minSdk = 23
         targetSdk = 37
         versionCode = 36
-        versionName = "0.0.36"
+        versionName = "0.0.36-soundscope"
 
         externalNativeBuild {
             cmake {

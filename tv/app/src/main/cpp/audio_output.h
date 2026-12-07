@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include "log_sink.h"
+#include "scope.h"
 #include "timeline_buffer.h"
 
 class AudioOutput;
@@ -32,6 +33,8 @@ public:
                                           int32_t numFrames) override {
         auto *out = static_cast<int16_t *>(audioData);
         mTimeline->read(out, numFrames);
+        // SoundScope sees the sound before the volume, as on the console
+        scope_tap(out, numFrames, mChannels);
 
         const float gain = mClientGain.load(std::memory_order_relaxed);
         if (gain < 1.0f) {
@@ -171,6 +174,8 @@ private:
                   mStream->getFramesPerBurst(), mStream->getSampleRate());
         // adaptive tuner needs final buffer size
         mTimeline->noteOutputBufferFrames(mStream->getBufferSizeInFrames());
+        // what the callback hands over is heard once the buffer ahead of it has played
+        scope_set_delay(mStream->getBufferSizeInFrames() * 1000 / mStream->getSampleRate());
         return true;
     }
 

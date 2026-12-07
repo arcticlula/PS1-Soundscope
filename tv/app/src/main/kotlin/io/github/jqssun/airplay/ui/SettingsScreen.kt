@@ -75,6 +75,9 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val audioCushionMs by viewModel.pref(Prefs.AUDIO_CUSHION_MS).collectAsState()
     val audioAdaptiveStep by viewModel.pref(Prefs.AUDIO_ADAPTIVE_STEP).collectAsState()
     val oboeBufferFrames by viewModel.pref(Prefs.OBOE_BUFFER_FRAMES).collectAsState()
+    val scopeAlternateLines by viewModel.pref(Prefs.SCOPE_ALTERNATE_LINES).collectAsState()
+    val scopeDoubleSize by viewModel.pref(Prefs.SCOPE_DOUBLE_SIZE).collectAsState()
+    val scopeNtsc by viewModel.pref(Prefs.SCOPE_NTSC).collectAsState()
     val tri = listOf(
         Prefs.AUTO to stringResource(R.string.chip_auto),
         Prefs.ON to stringResource(R.string.chip_on),
@@ -176,6 +179,29 @@ fun SettingsScreen(viewModel: MainViewModel) {
             trailingContent = {
                 Switch(checked = autoLaunch, onCheckedChange = null)
             }
+        )
+
+        SectionHeader(stringResource(R.string.section_soundscope))
+
+        SettingSwitch(
+            title = stringResource(R.string.setting_scope_alternate_lines),
+            description = stringResource(R.string.setting_scope_alternate_lines_desc),
+            checked = scopeAlternateLines,
+            onCheckedChange = { viewModel.set(Prefs.SCOPE_ALTERNATE_LINES, it) }
+        )
+
+        SettingSwitch(
+            title = stringResource(R.string.setting_scope_double_size),
+            description = stringResource(R.string.setting_scope_double_size_desc),
+            checked = scopeDoubleSize,
+            onCheckedChange = { viewModel.set(Prefs.SCOPE_DOUBLE_SIZE, it) }
+        )
+
+        SettingSwitch(
+            title = stringResource(R.string.setting_scope_ntsc),
+            description = stringResource(R.string.setting_scope_ntsc_desc),
+            checked = scopeNtsc,
+            onCheckedChange = { viewModel.set(Prefs.SCOPE_NTSC, it) }
         )
 
         SectionHeader(stringResource(R.string.section_display))

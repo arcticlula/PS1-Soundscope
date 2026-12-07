@@ -122,10 +122,23 @@ set(BRIDGE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/audio_engine.cpp
 )
 
+# ---------- SoundScope: the PS1 CD player's effects (the C port in vis/) ----------
+set(VIS_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/vis/vis.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/vis/vis_draw.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/vis/vis_tap.c
+)
+# the effects count on 32-bit numbers wrapping round, as they do on the PS1. -O2 in debug builds
+# too: unoptimised, a 640 x 512 frame takes longer to draw than the 20 ms it has.
+set_source_files_properties(${VIS_SOURCES} PROPERTIES COMPILE_OPTIONS "-fwrapv;-O2")
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/scope.cpp PROPERTIES COMPILE_OPTIONS -O2)
+
 # ---------- Final shared library ----------
 add_library(airplay_native SHARED
     ${AIRPLAY_SOURCES}
     ${BRIDGE_SOURCES}
+    ${VIS_SOURCES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope.cpp
 )
 add_dependencies(airplay_native ffmpeg_ep)
 
@@ -134,6 +147,7 @@ target_include_directories(airplay_native PRIVATE
     ${UXPLAY_LIB}/llhttp
     ${UXPLAY_LIB}/playfair
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/vis/include
 )
 
 target_compile_definitions(airplay_native PRIVATE
@@ -141,6 +155,7 @@ target_compile_definitions(airplay_native PRIVATE
     __STDC_CONSTANT_MACROS
     PLIST_210
     TARGET_RT_LITTLE_ENDIAN=1
+    VIS_FULL_SIZE  # the PS1's whole 640 x 512 picture, not the small round window
 )
 
 target_link_options(airplay_native PRIVATE "-Wl,--build-id=none")

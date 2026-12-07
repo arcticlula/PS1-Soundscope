@@ -182,6 +182,12 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     private var _serverPreZeroIdx = -1
     @Volatile private var _clientVol: Float? = null
     private var _clientVolTarget = -1f
+    // the TV volume a remote press is put back to, while the app is on screen
+    private var _pinnedServerIdx = -1
+    private var _lastRemoteStepAt = 0L
+    // set by MainActivity: true while it is on screen and not in picture-in-picture
+    @Volatile var activityShown = false
+        set(v) { field = v; _mainHandler.post { _pinnedServerIdx = -1 } }
     private var _clientVolHint = 0
     private var _clientVolDir = 0
     private var _clientVolSteps = 0
@@ -293,9 +299,14 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
                 if (intent.getIntExtra(VolumeBroadcast.EXTRA_STREAM_TYPE, -1) != AudioManager.STREAM_MUSIC) return
                 val idx = intent.getIntExtra(VolumeBroadcast.EXTRA_VALUE, -1)
                 val prev = intent.getIntExtra(VolumeBroadcast.EXTRA_PREV_VALUE, -1)
-                if (idx < 0 || prev < 0 || idx == prev) return
+                if (idx < 0 || prev < 0) return
+                if (idx == prev) {
+                    if (!_syncClientVol && _connectionCount.value > 0) _remoteStepsSenderAtEnd(idx)
+                    return
+                }
                 if (_pendingServerVolEchoes > 0) { _pendingServerVolEchoes--; return }
-                if (!_syncClientVol || _connectionCount.value == 0) return
+                if (_connectionCount.value == 0) return
+                if (!_syncClientVol) { _remoteStepsSender(prev, idx); return }
                 val target = idx.toFloat() / _serverVolMax()
                 Log.d(TAG, "receiver volume $prev -> $idx, sync sender to $target")
                 _serverPreZeroIdx = -1
@@ -746,6 +757,40 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         }
     }
 
+    /*
+     * The remote's volume keys change the TV's own volume, which the Sony TV applies to its HDMI
+     * inputs but not to this app's sound. While the app is on screen and the sender takes DACP, a
+     * press steps the sender's volume instead and the TV's volume goes back to where it was.
+     */
+    private fun _remoteStepsSender(prev: Int, idx: Int) {
+        val dacp = dacpController?.takeIf { it.ready }
+        if (!activityShown || dacp == null) return
+        if (_pinnedServerIdx < 0) _pinnedServerIdx = prev
+        if (idx == _pinnedServerIdx) return  // the put-back itself
+        // only when it moved: the TV reports even a change to the same volume, which would read as a press
+        if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != _pinnedServerIdx) {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, _pinnedServerIdx, 0)
+        }
+        _stepSender(dacp, idx > _pinnedServerIdx)
+    }
+
+    // The TV reports a press its volume can't follow, at 0 or at the top, as no change
+    private fun _remoteStepsSenderAtEnd(idx: Int) {
+        val dacp = dacpController?.takeIf { it.ready }
+        if (!activityShown || dacp == null) return
+        when (idx) {
+            0 -> _stepSender(dacp, up = false)
+            _serverVolMax() -> _stepSender(dacp, up = true)
+        }
+    }
+
+    private fun _stepSender(dacp: DacpController, up: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - _lastRemoteStepAt < REMOTE_STEP_MS) return
+        _lastRemoteStepAt = now
+        if (up) dacp.volumeUp() else dacp.volumeDown()
+    }
+
     private fun _setClientGain(gain: Float) {
         if (gain == audioRenderer.clientGain) return
         audioRenderer.setClientGain(gain)
@@ -818,6 +863,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             _clientVol = null
             _mainHandler.post {
                 _clientVolDriveEnd()
+                _pinnedServerIdx = -1
                 if (_serverPreZeroIdx >= 0) {
                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, _serverPreZeroIdx, 0)
                     _serverPreZeroIdx = -1
@@ -1181,6 +1227,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         private const val CLIENT_VOL_EPS = 0.033f
         private const val CLIENT_VOL_MAX_STEPS = 32
         private const val CLIENT_VOL_TIMEOUT_MS = 800L
+        private const val REMOTE_STEP_MS = 100L  // a held key repeats every ~50 ms; the sender steps 1/16 a time
         private const val CHANNEL_ID = "airplay_service"
         private const val NOTIFICATION_ID = 1
         const val ACTION_PLAY_PAUSE = "io.github.jqssun.airplay.PLAY_PAUSE"

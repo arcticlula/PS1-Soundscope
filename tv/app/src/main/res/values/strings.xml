@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AirPlay Server</string>
+    <string name="app_name">PS1 Soundscope</string>
 
     <!-- Notification -->
     <string name="notification_channel">AirPlay Service</string>
@@ -79,6 +79,14 @@
     <!-- Settings sections -->
     <string name="section_server">Server</string>
     <string name="section_connection">Connection</string>
+    <string name="section_soundscope">SoundScope</string>
+    <string name="setting_scope_alternate_lines">Alternate lines</string>
+    <string name="setting_scope_alternate_lines_desc">Each frame updates every other line, as a real PS1 probably does. Trails last twice as long.</string>
+    <string name="setting_scope_double_size">Twice the resolution</string>
+    <string name="setting_scope_double_size_desc">Draws the effects at twice the PS1\'s resolution, closer to the TV\'s own: the same shapes, with finer edges and shading. Off, the PS1\'s own pixels.</string>
+    <string name="setting_scope_ntsc">60 Hz (NTSC)</string>
+    <string name="setting_scope_ntsc_desc">As on an NTSC PS1: 640 × 480, 60 frames a second, so the TV\'s 60 Hz screen shows every frame once and the effects move a fifth faster. Off, PAL: 640 × 512 at 50 frames a second, where the TV shows every fifth frame twice.</string>
+    <string name="scope_open">OK  full screen</string>
     <string name="section_display">Display</string>
     <string name="section_decode">Decode</string>
     <string name="section_developer">Developer</string>

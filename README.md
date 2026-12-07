@@ -2,9 +2,9 @@
 
 How the music visualizer in my SCPH-7502's BIOS works, and my own versions of it: in the browser, in C, and on my TV as an AirPlay speaker.
 
-- **To see the effects,** open [web/soundscope.html](web/soundscope.html) in a browser (see [Browser version](#browser-version)).
+- **To see the effects,** open [PS1 Soundscope on my website](https://lulalab.pt/#/projects/soundscope) (see [Browser version](#browser-version)).
 - **To learn how they work,** read [EFFECTS.md](EFFECTS.md).
-- **To see them on a TV,** read [tv/SOUNDSCOPE.md](tv/SOUNDSCOPE.md).
+- **To see them on a TV,** install the app from [Releases](https://github.com/arcticlula/PS1-Soundscope/releases/latest) (see [TV](#tv)).
 
 | File or folder | What it is |
 |---|---|
@@ -23,7 +23,7 @@ The scripts also need a BIOS dump, `private/scph7502-bios-4.1E.bin` (or set `BIO
 
 ## Browser version
 
-Double-click `web/soundscope.html`. It's one file that works offline, and your music stays on your computer. It contains the BIOS's three number tables (`tables.json`). Other SoundScope projects online use the real names and numbers, so I'm fine sharing those (the rest of `private/` stays private). `node web/build.mjs <file>` writes the same page somewhere else: the copy on lulalab.pt is made this way (`public/soundscope/component/index.html` in that repo). `node web/build.mjs --shareable <file>` leaves the tables out, and that page uses my own weights. Choose music, drop files on the page or play the demo. The full list of keys and controller buttons is on the page, under "Keyboard and controller". They match the console's, except that Select hides the controls, L2 and R2 jump 5 seconds, and you can't record.
+It runs on my website, [lulalab.pt](https://lulalab.pt/#/projects/soundscope). Or double-click `web/soundscope.html`: it's one file that works offline. Either way, your music stays on your computer. It contains the BIOS's three number tables (`tables.json`). Other SoundScope projects online use the real names and numbers, so I'm fine sharing those (the rest of `private/` stays private). `node web/build.mjs <file>` writes the same page somewhere else: the copy on lulalab.pt is made this way (`public/soundscope/component/index.html` in that repo). `node web/build.mjs --shareable <file>` leaves the tables out, and that page uses my own weights. Choose music, drop files on the page or play the demo. The full list of keys and controller buttons is on the page, under "Keyboard and controller". They match the console's, except that Select hides the controls, L2 and R2 jump 5 seconds, and you can't record.
 
 - **Numbers:** the page counts the effects from 1 to 24. EFFECTS.md uses positions 0 to 23, so subtract 1.
 - **Mono songs:** the six stereo effects compare left with right. With a mono song, they only draw a thin line, and Stereo butterfly draws nothing. The page says when this happens.
@@ -51,7 +51,18 @@ After changing anything in `src/`, run `node web/build.mjs` to make `soundscope.
 
 [tv/](tv) is my fork of [android-airplay-server](https://github.com/jqssun/android-airplay-server) for my Sony TV (Google TV, Android 12). It's an AirPlay speaker called "PS1 Soundscope": pick it as the Mac's sound output, and the TV plays the sound and shows the effects drawn from it, with the remote as the controller. [tv/SOUNDSCOPE.md](tv/SOUNDSCOPE.md) has what the fork changes, the remote's keys, and how to build and install it. Like the original, it's GPL-3.0.
 
-The app needs UxPlay, libplist, openssl-cmake and FFmpeg as submodules: clone with `git clone --recurse-submodules`, or run `git submodule update --init` afterwards.
+**To install it,** download `ps1-soundscope-tv-<version>.apk` from [Releases](https://github.com/arcticlula/PS1-Soundscope/releases/latest) and install it with adb (turn on the TV's developer options and debugging first):
+
+```sh
+adb connect <tv-ip>:5555
+adb install ps1-soundscope-tv-<version>.apk
+# lets it come to the front by itself when a stream starts
+adb shell appops set pt.lulalab.soundscope SYSTEM_ALERT_WINDOW allow
+```
+
+It needs Android 6.0 or newer, and I've only tried it on my Sony. A Mac, iPhone or iPad can send to it. Most Windows and Android AirPlay apps can't: they use the older AirPlay, which the app doesn't understand.
+
+To build it yourself, the app needs UxPlay, libplist, openssl-cmake and FFmpeg as submodules: clone with `git clone --recurse-submodules`, or run `git submodule update --init` afterwards.
 
 ## Run the checks again
 

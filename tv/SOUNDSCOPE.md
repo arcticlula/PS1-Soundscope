@@ -20,6 +20,7 @@ The C port it draws with is in the repo's [`c/vis`](../c/vis), and `c/vis/vis_ta
 | `ui/MainScreen.kt`, `ui/SoundScopeScreen.kt` | The "Receiver" volume slider shows only with sync on, since it sets the TV's HDMI volume. SoundScope shows the Mac's volume for a moment when it changes. |
 | `cpp/android_dnssd_shim.c`, `patches/UxPlay/0010-per-receiver-pairing-id.patch` | Each install has its own pairing ID, sent as `pi` and `psi` in the Bonjour record and in `/info`: UxPlay's shared ID with its last 12 digits replaced by the device id. With UxPlay's shared `pi` and no `psi`, macOS logged "Ignoring device found without pairing ID", and once its record of the app went bad for days: every pick failed at once (-16727) until `sudo killall AirPlayXPCHelper` (12-07). |
 | `service/AirPlayService.kt`, `Prefs.kt` | A sender that has no volume saved for the receiver asks for it. The original answered 0 dB (full), and played at full until the sender set one, so the first connection after the new pairing ID was at full volume (12-07). Now the app saves the last volume a sender set above the bottom (`last_client_volume`, -20 dB until there is one) and uses it for both. |
+| `release.sh` | Builds the release APK for GitHub, signed with my own key |
 
 ## Remote
 
@@ -41,6 +42,8 @@ adb -s <tv-ip>:5555 install -r app/build/outputs/apk/debug/app-debug.apk
 # lets it come to the front when a stream starts
 adb -s <tv-ip>:5555 shell appops set pt.lulalab.soundscope SYSTEM_ALERT_WINDOW allow
 ```
+
+`./release.sh` builds the APK for a GitHub release: all three ABIs (arm64-v8a, armeabi-v7a, x86_64), signed with my release key. The top of the script says where the key and its password are. Debug builds are signed with another key, so to go between a debug and a release install, uninstall first (that loses the app's settings).
 
 ## Checks
 

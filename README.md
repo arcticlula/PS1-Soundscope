@@ -1,25 +1,29 @@
-# SoundScope analysis
+# PS1 Soundscope
 
-How the music visualizer in my SCPH-7502's BIOS works, and my own version of it for the browser.
+How the music visualizer in my SCPH-7502's BIOS works, and my own versions of it: in the browser, in C, and on my TV as an AirPlay speaker.
 
 - **To see the effects,** open [web/soundscope.html](web/soundscope.html) in a browser (see [Browser version](#browser-version)).
 - **To learn how they work,** read [EFFECTS.md](EFFECTS.md).
+- **To see them on a TV,** read [tv/SOUNDSCOPE.md](tv/SOUNDSCOPE.md).
 
 | File or folder | What it is |
 |---|---|
 | [web/](web) | The browser version, "PS1 Soundscope": `soundscope.html` is the finished page, and `src/` is its code |
 | [EFFECTS.md](EFFECTS.md) | How the sound, colours, buttons and all 24 effects work, plus advice for building a new version |
+| [c/](c) | The C port (`c/vis`), which the TV app draws with (see [C port](#c-port)) |
+| [tv/](tv) | The TV app: an AirPlay speaker for Android TV that shows the effects with what it plays (see [TV](#tv)) |
 | [tools/reference.py](tools/reference.py) | All 24 effects in Python. To port them, start here or from [web/src/scope.js](web/src/scope.js), which does the same in JavaScript and adds the controls. |
 | [captures/](captures) | Pictures: `as-on-a-console.png` (the model, without the emulator's line bugs), `reactions.png` (every effect with 11 sounds), `trails-and-other-colours.png`, `bios-vs-model.png`, `all-effects.png`, and two emulator pictures of each effect (`eNNa.png`, `eNNb.png`, by position). From the browser version: `browser-mp3.png` (every effect with my mono MP3) and `browser-demo.png` (with the stereo demo tune). |
-| [disc/](disc) | The test CD image: nine tracks of sounds I generated. `tracks.json` lists them. |
+| [disc/](disc) | The test CD: nine tracks of sounds I generated. `tracks.json` lists them, and `python3 -I tools/make_test_disc.py disc` makes the image. |
+| [tables.json](tables.json) | The BIOS's three number tables. The browser page and the C port contain them too. |
 | [tools/](tools) | The other scripts (see below) |
-| `private/` | **Parts of Sony's BIOS. Don't share this folder.** It has a memory dump, the converted code and the three number tables (only the tables go in the page). |
+| `private/` | **Parts of Sony's BIOS, not in the repo. Don't share this folder.** Mine has a memory dump and the converted code. |
 
-The scripts also need my BIOS dump, `../bios-dump/scph7502-bios-4.1E.bin`. Don't share that either.
+The scripts also need a BIOS dump, `private/scph7502-bios-4.1E.bin` (or set `BIOS` to its path). Don't share that either.
 
 ## Browser version
 
-Double-click `web/soundscope.html`. It's one file that works offline, and your music stays on your computer. It contains the BIOS's three number tables. Other SoundScope projects online use the real names and numbers, so I'm fine sharing those (the rest of `private/` stays private). `node web/build.mjs <file>` writes the same page somewhere else: the copy on lulalab.pt is made this way (`public/soundscope/component/index.html` in that repo). `node web/build.mjs --shareable <file>` leaves the tables out, and that page uses my own weights. Choose music, drop files on the page or play the demo. The full list of keys and controller buttons is on the page, under "Keyboard and controller". They match the console's, except that Select hides the controls, L2 and R2 jump 5 seconds, and you can't record.
+Double-click `web/soundscope.html`. It's one file that works offline, and your music stays on your computer. It contains the BIOS's three number tables (`tables.json`). Other SoundScope projects online use the real names and numbers, so I'm fine sharing those (the rest of `private/` stays private). `node web/build.mjs <file>` writes the same page somewhere else: the copy on lulalab.pt is made this way (`public/soundscope/component/index.html` in that repo). `node web/build.mjs --shareable <file>` leaves the tables out, and that page uses my own weights. Choose music, drop files on the page or play the demo. The full list of keys and controller buttons is on the page, under "Keyboard and controller". They match the console's, except that Select hides the controls, L2 and R2 jump 5 seconds, and you can't record.
 
 - **Numbers:** the page counts the effects from 1 to 24. EFFECTS.md uses positions 0 to 23, so subtract 1.
 - **Mono songs:** the six stereo effects compare left with right. With a mono song, they only draw a thin line, and Stereo butterfly draws nothing. The page says when this happens.
@@ -37,17 +41,30 @@ Double-click `web/soundscope.html`. It's one file that works offline, and your m
 
 After changing anything in `src/`, run `node web/build.mjs` to make `soundscope.html` again.
 
+## C port
+
+`c/vis` has the same 24 effects in C, with nothing else needed, so they also run on small devices. By default it draws into a round 240 × 240 window, for a small round screen. With `VIS_FULL_SIZE` it draws the PS1's whole 640 × 512 picture, as the TV app does, and NTSC, alternate lines and twice the resolution work too. [c/vis/include/vis.h](c/vis/include/vis.h) explains the calls: give it 512 stereo samples, step it 50 times a second and draw. It uses the BIOS's tables (`vis_tables.h`). Build it with `-fwrapv`: the effects count on 32-bit numbers wrapping round, as they do on the PS1.
+
+`c/test/run.sh` compares it with the browser version pixel by pixel, with the test CD's sounds. It should say `84000 of 84000 frames identical`. It takes about 4 minutes and needs Node 22 or newer and `cc`.
+
+## TV
+
+[tv/](tv) is my fork of [android-airplay-server](https://github.com/jqssun/android-airplay-server) for my Sony TV (Google TV, Android 12). It's an AirPlay speaker called "PS1 Soundscope": pick it as the Mac's sound output, and the TV plays the sound and shows the effects drawn from it, with the remote as the controller. [tv/SOUNDSCOPE.md](tv/SOUNDSCOPE.md) has what the fork changes, the remote's keys, and how to build and install it. Like the original, it's GPL-3.0.
+
+The app needs UxPlay, libplist, openssl-cmake and FFmpeg as submodules: clone with `git clone --recurse-submodules`, or run `git submodule update --init` afterwards.
+
 ## Run the checks again
 
 You need a Mac with Apple Silicon and Python 3. To compare pictures, you also need `numpy` and `Pillow`. The browser version's checks need Node 22 or newer, and the last one also needs Chrome and ffmpeg.
 
 1. **Get PCSX-Redux.** I used the Apple Silicon build of commit `cb70ae56` (30 November 2026), from the project's GitHub Actions. Newer builds may behave differently. For example, they may fix the line colours or the music CD problem.
-2. **Set these paths.** Use paths without spaces. The folders can be new and empty.
+2. **Set these paths and make the test CD.** Use paths without spaces. The folders can be new and empty.
    ```sh
-   cd ~/Documents/Projects/ps2/ps1/soundscope
+   cd ps1-soundscope
    export REDUX=/path/to/PCSX-Redux.app/Contents/MacOS/PCSX-Redux
    export REDUX_HOME=/tmp/redux-home   # the emulator's settings and memory cards go here
    W=/tmp/soundscope-work
+   python3 -I tools/make_test_disc.py disc   # about 23 MB
    ```
 3. **Start SoundScope and save that moment** (about 1 minute):
    ```sh
@@ -65,7 +82,7 @@ You need a Mac with Apple Silicon and Python 3. To compare pictures, you also ne
    tools/run.sh $W/pics.txt $W/pics
    $W/venv/bin/python -I tools/render.py $W/pics $W/pictures
    ```
-6. **Compare the browser version's shapes with `reference.py`** (a few seconds). It should say `4320 of 4320 frames are identical`. It needs `private/tables.json`.
+6. **Compare the browser version's shapes with `reference.py`** (a few seconds). It should say `4320 of 4320 frames are identical`. It uses `tables.json`.
    ```sh
    python3 -I web/test/parity.py $W/cases.json
    node web/test/parity.mjs $W/cases.json
